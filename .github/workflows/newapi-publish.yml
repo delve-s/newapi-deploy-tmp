@@ -44,6 +44,9 @@ jobs:
           mkdir -p web/dist
           touch web/dist/index.html
           go test ./controller ./relay -run 'Test(PublicVideo|GenericVideo|TaskLogDTO|GetTask|TaskArtifact|DashboardTask|TaskLists|LegacyVideo|DisabledArtifact|ProjectedTask|ProxyTaskMedia|TaskMedia|CredentiallessTaskMedia|SelfTaskMedia|WriteVideo|RealtimeFetch|TaskModel2Dto|ApplyChannelPin)' -count=1 -timeout 180s
+      - name: Verify user log privacy and administrator diagnostics
+        run: |
+          go test ./model ./controller -run 'Test(UserLogPrivacy|FormatUserLogs|TaskPluginLogVisibility|LegacyLogOther|LegacyRejectReason|LogFormatting|LogOther|ProcessChannelErrorUsesSnapshot|LogExportRules|LogExportDatabaseMatrix)' -count=1 -timeout 180s
       - name: Prepare version
         id: version
         run: |

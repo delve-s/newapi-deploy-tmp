@@ -101,6 +101,9 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 				t.Skip(tc.env + " is not configured")
 			}
 			db, isolatedDSN := newAuditTestDatabase(t, tc.kind, dsn)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 			mainDB, mainType := db, tc.typ
 			if tc.kind == "clickhouse" {
 				mainDB, _ = newAuditTestDatabase(t, "sqlite", "")
@@ -150,9 +153,116 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 	}
 }
 
+func TestUserLogPrivacyAcrossListTokenAndExport(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, _ := newAuditTestDatabase(t, "sqlite", "")
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	useLogExportDatabases(t, db, db, common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Log{}))
+	require.NoError(t, db.Create(&model.Channel{Id: 9, Name: "private-channel"}).Error)
+	settings := operation_setting.GetLogSetting()
+	previousExport := settings.UserExportEnabled
+	settings.UserExportEnabled = true
+	t.Cleanup(func() { settings.UserExportEnabled = previousExport })
+
+	now := time.Now().Unix()
+	stored := []model.Log{
+		{UserId: 1, TokenId: 5, CreatedAt: now, Type: model.LogTypeConsume, ModelName: "public-N03", Quota: 375000,
+			ChannelId: 9, RequestId: "public-request", UpstreamRequestId: "private-request", Content: "Billed per request",
+			Other: `{"is_model_mapped":true,"upstream_model_name":"private-model","response_model":{"upstream_model":"private-model"},"model_price":0.75,"usage_facts":{"seconds":10},"public_id":9007199254740993,"stream_status":{"status":"error","error_count":1,"end_error":"private-stream-error","errors":["private-stream-error"]},"admin_info":{"channel_name":"private-channel"}}`},
+		{UserId: 1, TokenId: 5, CreatedAt: now + 1, Type: model.LogTypeError, ModelName: "public-N03", ChannelId: 9, RequestId: "error-request",
+			Content: `status_code=403, private-provider balance: 2; https://private.example/v1?key=private-secret`,
+			Other:   `{"status_code":403,"error_code":"private-provider-code","error_type":"private-provider-type","content_parts":[{"key":"private-error","params":{"url":"https://private.example"}}],"request_plugins":[{"error":"private-plugin-stack"}]}`},
+		{UserId: 1, TokenId: 5, CreatedAt: now + 2, Type: model.LogTypeRefund, ModelName: "public-N03", Quota: 375000, RequestId: "refund-request",
+			Content: "private-refund-cause", Other: `{"reason":"private-refund-cause","task_id":"public-task","model_price":0.75,"public_id":9007199254740993,"content_parts":[{"key":"private-refund-cause"}]}`},
+		{UserId: 1, TokenId: 5, CreatedAt: now + 3, Type: model.LogTypeError, RequestId: "legacy-error", Content: "private-legacy-stack", Other: `invalid private-metadata`},
+		{UserId: 2, TokenId: 6, CreatedAt: now + 4, Type: model.LogTypeConsume, RequestId: "other-user"},
+	}
+	for i := range stored {
+		require.NoError(t, db.Create(&stored[i]).Error)
+	}
+	query := fmt.Sprintf("start_timestamp=%d&end_timestamp=%d", now-60, now+60)
+	for _, route := range []string{"list", "token", "export"} {
+		t.Run(route, func(t *testing.T) {
+			var logs []map[string]any
+			switch route {
+			case "list":
+				response := callLogHandler(t, GetUserLogs, 1, common.RoleCommonUser, query)[0]
+				require.Equal(t, true, response["success"])
+				for _, item := range response["data"].(map[string]any)["items"].([]any) {
+					logs = append(logs, item.(map[string]any))
+				}
+			case "token":
+				response := callLogHandler(t, func(c *gin.Context) {
+					c.Set("token_id", 5)
+					GetLogByKey(c)
+				}, 1, common.RoleCommonUser, query)[0]
+				require.Equal(t, true, response["success"])
+				for _, item := range response["data"].([]any) {
+					logs = append(logs, item.(map[string]any))
+				}
+			case "export":
+				lines := callLogHandler(t, ExportUserLogs, 1, common.RoleCommonUser, query)
+				require.Equal(t, true, lines[len(lines)-1]["success"])
+				logs = lines[:len(lines)-1]
+			}
+			require.Len(t, logs, 4)
+			for _, log := range logs {
+				encoded, err := common.Marshal(log)
+				require.NoError(t, err)
+				assert.NotContains(t, string(encoded), "private-")
+				assert.NotContains(t, string(encoded), "other-user")
+				assert.Zero(t, log["channel"])
+				assert.Empty(t, log["channel_name"])
+				assert.Empty(t, log["upstream_request_id"])
+				var other map[string]any
+				require.NoError(t, common.UnmarshalJsonStr(log["other"].(string), &other))
+				switch log["request_id"] {
+				case "public-request":
+					assert.Equal(t, "public-N03", log["model_name"])
+					assert.EqualValues(t, 375000, log["quota"])
+					assert.Contains(t, log["other"], `"public_id":9007199254740993`)
+					assert.Equal(t, float64(0.75), other["model_price"])
+					assert.Equal(t, map[string]any{"seconds": float64(10)}, other["usage_facts"])
+					assert.NotContains(t, other, "is_model_mapped")
+					assert.NotContains(t, other, "response_model")
+					assert.Equal(t, "error", other["stream_status"].(map[string]any)["status"])
+				case "error-request", "legacy-error":
+					assert.Equal(t, "Request failed", log["content"])
+					assert.Equal(t, []any{map[string]any{"key": "Request failed"}}, other["content_parts"])
+					if log["request_id"] == "error-request" {
+						assert.Equal(t, float64(403), other["status_code"])
+					}
+				case "refund-request":
+					assert.Contains(t, log["other"], `"public_id":9007199254740993`)
+					assert.Equal(t, "public-task", other["task_id"])
+					assert.Equal(t, "Task failed", other["reason"])
+					assert.Equal(t, "Async task refund", log["content"])
+				}
+			}
+		})
+	}
+	for _, role := range []int{common.RoleAdminUser, common.RoleRootUser} {
+		response := callLogHandler(t, GetAllLogs, 3, role, query)[0]
+		encoded, err := common.Marshal(response)
+		require.NoError(t, err)
+		assert.Contains(t, string(encoded), "private-provider balance")
+		assert.Contains(t, string(encoded), "private-request")
+		assert.Contains(t, string(encoded), "private-model")
+	}
+	var after []model.Log
+	require.NoError(t, db.Order("id").Find(&after).Error)
+	assert.Equal(t, stored, after, "read projections must not rewrite stored diagnostics or billing")
+}
+
 func TestLogExportRules(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, _ := newAuditTestDatabase(t, "sqlite", "")
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	useLogExportDatabases(t, db, db, common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
 	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Log{}, &model.QuotaData{}))
 	now := time.Now().Unix()

@@ -66,7 +66,7 @@ Source commit: $GITHUB_SHA
 
 Pinned Linux amd64 image: $ref
 
-Verified plugin contracts, focused public video regressions, image version and fresh SQLite startup/status.
+Verified plugin contracts, public video and user usage-log privacy regressions, administrator diagnostics, image version and fresh SQLite startup/status.
 
 The image archive supports installation without registry credentials. Verify SHA256SUMS before loading.
 Seven custom plugins are separate, inactive attachments. Check each expected active version/hash in release.json before importing; skip any mismatched plugin. N15 is excluded.

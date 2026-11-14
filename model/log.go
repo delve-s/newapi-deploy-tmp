@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -114,10 +115,47 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 
 func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
-		logs[i].ChannelName = ""
-		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityUser)
+		formatUserLog(logs[i])
 	}
 	assignDisplayLogIds(logs, startIdx)
+}
+
+// formatUserLog is shared by self, token and export views. Only the returned
+// record changes; the stored diagnostics remain available to administrators.
+func formatUserLog(log *Log) {
+	log.ChannelId = 0
+	log.ChannelName = ""
+	log.UpstreamRequestId = ""
+	log.Other = formatLogOtherJSON(log.Other, logOtherVisibilityUser)
+	if log.Type != LogTypeError && log.Type != LogTypeRefund {
+		return
+	}
+
+	var values map[string]json.RawMessage
+	_ = common.UnmarshalJsonStr(log.Other, &values)
+	if log.Type == LogTypeError {
+		// Error codes, plugin records and structured content may all contain
+		// untrusted upstream text. Rebuild the error summary from safe fields.
+		other := NewLogOther()
+		var status int
+		if common.Unmarshal(values["status_code"], &status) == nil && status >= 100 && status <= 599 {
+			other.SetPublic("status_code", status)
+		}
+		log.Content = other.setContent([]*common.Message{common.NewMessage("Request failed")})
+		log.Other = other.JSONString()
+		return
+	}
+	if _, hasFailureReason := values["reason"]; hasFailureReason {
+		// Failed-task refunds can carry the same remote error as an error log.
+		// Keep refund amounts and usage metadata, replacing only the diagnosis.
+		var other LogOther
+		for key, value := range values {
+			other.SetPublic(key, value)
+		}
+		other.SetPublic("reason", "Task failed")
+		log.Content = other.setContent([]*common.Message{common.NewMessage("Async task refund")})
+		log.Other = other.JSONString()
+	}
 }
 
 // FormatAdminLogs removes root-only diagnostics while retaining operational
@@ -657,8 +695,7 @@ func StreamUserLogs(ctx context.Context, userId int, filter LogFilter, fn func(*
 	return streamLogs(tx, "logs.id desc", func(log *Log) error {
 		count++
 		log.Id = count
-		log.ChannelName = ""
-		log.Other = formatLogOtherJSON(log.Other, logOtherVisibilityUser)
+		formatUserLog(log)
 		return fn(log)
 	})
 }

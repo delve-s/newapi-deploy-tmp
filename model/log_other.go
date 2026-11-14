@@ -256,6 +256,29 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 				changed = true
 			}
 		}
+		for _, key := range []string{"is_model_mapped", "upstream_model_name", "response_model", "upstream_request_id", "upstream_task_id"} {
+			if _, exists := values[key]; exists {
+				delete(values, key)
+				changed = true
+			}
+		}
+		if raw, exists := values["stream_status"]; exists {
+			var stream map[string]json.RawMessage
+			if common.Unmarshal(raw, &stream) != nil {
+				delete(values, "stream_status")
+				changed = true
+			} else if _, hasError := stream["end_error"]; hasError || stream["errors"] != nil {
+				delete(stream, "end_error")
+				delete(stream, "errors")
+				encoded, err := common.Marshal(stream)
+				if err != nil {
+					delete(values, "stream_status")
+				} else {
+					values["stream_status"] = encoded
+				}
+				changed = true
+			}
+		}
 	} else {
 		changed = normalizeLegacyRejectReason(values)
 		if visibility == logOtherVisibilityAdmin {
