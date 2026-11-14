@@ -47,6 +47,9 @@ jobs:
       - name: Verify user log privacy and administrator diagnostics
         run: |
           go test ./model ./controller -run 'Test(UserLogPrivacy|FormatUserLogs|TaskPluginLogVisibility|LegacyLogOther|LegacyRejectReason|LogFormatting|LogOther|ProcessChannelErrorUsesSnapshot|LogExportRules|LogExportDatabaseMatrix)' -count=1 -timeout 180s
+      - name: Verify public relay output and image delivery boundaries
+        run: |
+          go test ./relay/channel/openai ./relay/channel/gemini ./relay/channel/claude ./relay/helper ./service ./controller ./router -run 'Test(Public|ServeTaskPluginImageProtocol|ResponsesWebSocketInitialUpstreamRejection|ResponsesStreamOutcomesPreserveAccounting|RelayImage|RelayStreamErrorAfterKeepAlive|PluginConverterMapsVendorErrors|PluginConverterEndpointsBillLikeAdvancedCustom|PluginStreamErrors|GapsAWSEventStream)' -count=1 -timeout 180s
       - name: Prepare version
         id: version
         run: |

@@ -24,7 +24,6 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
-	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -120,11 +119,11 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			case types.RelayFormatClaude:
 				c.JSON(newAPIError.StatusCode, gin.H{
 					"type":  "error",
-					"error": newAPIError.ToClaudeError(upstreamURLs...),
+					"error": publicClaudeRelayError(c, newAPIError, upstreamURLs...),
 				})
 			default:
 				c.JSON(newAPIError.StatusCode, gin.H{
-					"error": newAPIError.ToOpenAIError(upstreamURLs...),
+					"error": publicOpenAIRelayError(c, newAPIError, upstreamURLs...),
 				})
 			}
 		}
@@ -278,12 +277,25 @@ func writeRelayStreamError(c *gin.Context, format types.RelayFormat, apiError *t
 	}
 	status.MarkFailed(string(apiError.GetErrorCode()), string(apiError.GetErrorType()), apiError.StatusCode)
 	upstreamURLs := common.UpstreamAddresses(c)
+	// This error has already crossed the public error boundary. Write it
+	// directly so local validation messages are not reclassified as upstream.
+	payload := gin.H{"error": publicOpenAIRelayError(c, apiError, upstreamURLs...)}
 	if format == types.RelayFormatClaude {
-		_ = helper.ClaudeData(c, dto.ClaudeResponse{Type: "error", Error: apiError.ToClaudeError(upstreamURLs...)})
+		payload = gin.H{"type": "error", "error": publicClaudeRelayError(c, apiError, upstreamURLs...)}
+	}
+	data, err := common.Marshal(payload)
+	if err != nil {
+		logger.LogError(c, "failed to encode public relay error")
 		return
 	}
-	_ = helper.ObjectData(c, gin.H{"error": apiError.ToOpenAIError(upstreamURLs...)})
-	helper.Done(c)
+	if format == types.RelayFormatClaude {
+		c.Render(-1, common.CustomEvent{Data: "event: error\n"})
+	}
+	c.Render(-1, common.CustomEvent{Data: "data: " + string(data)})
+	_ = helper.FlushWriter(c)
+	if format != types.RelayFormatClaude {
+		helper.Done(c)
+	}
 }
 
 // CountClaudeTokens implements Anthropic's token-counting utility endpoint.
@@ -1031,4 +1043,16 @@ func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int)
 		return retry
 	}
 	return stop
+}
+
+func publicOpenAIRelayError(c *gin.Context, apiError *types.NewAPIError, upstreamURLs ...string) types.OpenAIError {
+	public := apiError.ToOpenAIError(upstreamURLs...)
+	public.Message = service.LocalizePublicRelayMessage(c, public.Message)
+	return public
+}
+
+func publicClaudeRelayError(c *gin.Context, apiError *types.NewAPIError, upstreamURLs ...string) types.ClaudeError {
+	public := apiError.ToClaudeError(upstreamURLs...)
+	public.Message = service.LocalizePublicRelayMessage(c, public.Message)
+	return public
 }

@@ -187,7 +187,9 @@ func TestUpstreamAddressesMaskOnlyConfiguredAddresses(t *testing.T) {
 			common.SetContextKey(c, constant.ContextKeyUpstreamRequestOrigin, tc.origin)
 			apiErr := types.NewErrorWithStatusCode(errors.New(tc.message), types.ErrorCodeBadResponseStatusCode, http.StatusBadGateway)
 
-			assert.Equal(t, tc.want, apiErr.ToOpenAIError(common.UpstreamAddresses(c)...).Message)
+			assert.Equal(t, tc.want, apiErr.MaskSensitiveError(common.UpstreamAddresses(c)...), "administrator masking remains address-aware")
+			assert.NotContains(t, apiErr.ToOpenAIError(common.UpstreamAddresses(c)...).Message, "https://", "public transport errors contain no provider diagnostics")
+			assert.Equal(t, tc.message, apiErr.Error(), "the original diagnostic remains internal")
 		})
 	}
 }

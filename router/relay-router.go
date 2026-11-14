@@ -17,6 +17,10 @@ func SetRelayRouter(router *gin.Engine) {
 	router.Use(middleware.DecompressRequestMiddleware())
 	router.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	router.Use(middleware.StatsMiddleware())
+	// Image files use an opaque scoped capability, like task artifact files.
+	// Register before the model API-key group so <img> and canvas downloads work.
+	router.GET("/v1/images/content/:access", controller.RelayImageContent)
+	router.HEAD("/v1/images/content/:access", controller.RelayImageContent)
 	// https://platform.openai.com/docs/api-reference/introduction
 	modelsRouter := router.Group("/v1/models")
 	modelsRouter.Use(middleware.RouteTag("relay"))

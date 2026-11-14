@@ -23,11 +23,8 @@ func CloseResponseBodyGracefully(httpResponse *http.Response) {
 	}
 }
 
-// ShouldCopyUpstreamHeader checks whether a given upstream response header
-// should be copied to the client response. It returns false for Content-Length
-// (managed separately) and X-Oneapi-Request-Id (to preserve the local instance
-// ID). When the upstream header is X-Oneapi-Request-Id, the value is captured
-// into the Gin context for later logging.
+// Only protocol headers cross the public boundary. Provider diagnostics and
+// cookies remain internal; preserve the upstream request ID for admin logging.
 func ShouldCopyUpstreamHeader(c *gin.Context, k string, v []string) bool {
 	if strings.EqualFold(k, "Content-Length") {
 		return false
@@ -38,13 +35,23 @@ func ShouldCopyUpstreamHeader(c *gin.Context, k string, v []string) bool {
 		}
 		return false
 	}
-	return true
+	switch strings.ToLower(k) {
+	case "content-type", "content-encoding", "content-range", "accept-ranges", "retry-after", "x-reasoning-included", "x-codex-turn-state":
+		return true
+	default:
+		return false
+	}
 }
 
-func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
+func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) error {
 	if c.Writer == nil {
-		return
+		return nil
 	}
+	public, err := PublicRelayPayload(c, data)
+	if err != nil {
+		return err
+	}
+	data = public
 
 	body := io.NopCloser(bytes.NewBuffer(data))
 
@@ -71,9 +78,11 @@ func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
 		c.Writer.WriteHeader(http.StatusOK)
 	}
 
-	_, err := io.Copy(c.Writer, body)
+	_, err = io.Copy(c.Writer, body)
 	if err != nil {
 		logger.LogError(c, common.LogText("failed to copy response body: %s", err.Error()))
 	}
 	c.Writer.Flush()
+	// Client write failures do not change upstream delivery or accounting.
+	return nil
 }

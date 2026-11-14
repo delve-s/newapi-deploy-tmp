@@ -98,3 +98,11 @@ channel.upstream_update_failed_channels: "失败渠道 ID（展示 {{.Shown}}/{{
 channel.upstream_update_more_omitted: "（其余 {{.Count}} 个已省略）"
 
 channel.notify_scheduled_subject: "渠道“{{.Name}}” (#{{.Id}}) 插件通知"
+
+# Public model service errors
+relay.public_service_error: "模型服务暂时无法完成请求，请稍后重试。"
+relay.public_input_rejected: "模型服务拒绝了请求，请检查输入。"
+relay.public_context_limit: "输入超出该模型的上下文限制。"
+relay.public_model_unavailable: "请求的模型当前不可用。"
+relay.public_service_busy: "模型服务繁忙，请稍后重试。"
+relay.public_moderation_failed: "内容审核未通过。"

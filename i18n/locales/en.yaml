@@ -97,3 +97,11 @@ channel.upstream_update_failed_channels: "Failed channel IDs (showing {{.Shown}}
 channel.upstream_update_more_omitted: " ({{.Count}} more omitted)"
 
 channel.notify_scheduled_subject: "Channel \"{{.Name}}\" (#{{.Id}}) plugin notification"
+
+# Public model service errors
+relay.public_service_error: "The model service could not complete the request. Please try again later."
+relay.public_input_rejected: "The model service rejected the request. Please check the input."
+relay.public_context_limit: "The input exceeds this model's context limit."
+relay.public_model_unavailable: "The requested model is currently unavailable."
+relay.public_service_busy: "The model service is busy. Please try again later."
+relay.public_moderation_failed: "content moderation failed"

@@ -293,6 +293,13 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 	switch resp.StatusCode {
 	case http.StatusOK, http.StatusPartialContent, http.StatusNotModified, http.StatusRequestedRangeNotSatisfiable:
 		copyTaskMediaResponseHeaders(c.Writer.Header(), resp.Header)
+		if strings.HasPrefix(c.Request.URL.Path, "/v1/images/content/") {
+			// Image capabilities expose bytes, not CDN filenames or validators
+			// whose values may contain the provider's domain or internal path.
+			for _, name := range []string{"Content-Disposition", "ETag", "Last-Modified"} {
+				c.Writer.Header().Del(name)
+			}
+		}
 		setTaskMediaResponseSecurityHeaders(c.Writer.Header())
 		c.Status(resp.StatusCode)
 		c.Writer.WriteHeaderNow()
@@ -593,6 +600,9 @@ func isSelfTaskMediaURL(c *gin.Context, target *url.URL) bool {
 }
 
 func isTaskMediaProxyPath(path string) bool {
+	if strings.HasPrefix(path, "/v1/images/content/") {
+		return true
+	}
 	if strings.HasPrefix(path, "/v1/videos/") && strings.HasSuffix(path, "/content") {
 		return true
 	}

@@ -1695,13 +1695,20 @@ func TestServeTaskPluginImageProtocolRendersImmediateResultAndInlinesBase64(t *t
 			var response map[string]any
 			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 			assert.Equal(t, float64(1_710_000_000), response["created"])
-			assert.Equal(t, "test", response["vendor"], "plugin fields are preserved")
+			assert.NotContains(t, response, "vendor", "supplier metadata is private")
+			assert.NotContains(t, recorder.Body.String(), "cdn.example")
 			data, ok := response["data"].([]any)
 			require.True(t, ok)
 			require.Len(t, data, 2)
 			for index, entry := range data {
 				item := entry.(map[string]any)
-				assert.Equal(t, fmt.Sprintf("https://cdn.example/%d.png", index+1), item["url"])
+				url, ok := item["url"].(string)
+				require.True(t, ok)
+				_, token, ok := strings.Cut(url, "/v1/images/content/")
+				require.True(t, ok)
+				access, err := service.OpenRelayImageAccess(token)
+				require.NoError(t, err)
+				assert.Equal(t, fmt.Sprintf("https://cdn.example/%d.png", index+1), access.URL)
 				assert.Equal(t, tc.wantB64[index], item["b64_json"])
 			}
 			if tc.responseFormat == "b64_json" {
@@ -1725,7 +1732,7 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 		wantMessage string
 	}{
 		{"success", model.TaskStatusSuccess, http.StatusOK, "", ""},
-		{"failure", model.TaskStatusFailure, http.StatusBadRequest, "image_generation_failed", "DataInspectionFailed"},
+		{"failure", model.TaskStatusFailure, http.StatusBadRequest, "invalid_request_error", "Please check the input"},
 		{"timeout", "", http.StatusGatewayTimeout, "task_timeout", "still running"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1758,7 +1765,8 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 			if tc.wantStatus == http.StatusOK {
 				assert.GreaterOrEqual(t, polls, 3)
-				assert.Equal(t, []any{map[string]any{"url": "https://cdn.example/polled.png"}}, response["data"])
+				assert.Contains(t, recorder.Body.String(), "/v1/images/content/")
+				assert.NotContains(t, recorder.Body.String(), "cdn.example")
 				return
 			}
 			errorBody := response["error"].(map[string]any)
@@ -1769,8 +1777,7 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 	}
 }
 
-// Submission failures use the OpenAI error envelope and surface a DashScope
-// {code, message} failure body as a readable vendor message.
+// Submission failures use a safe OpenAI envelope; provider prose stays private.
 func TestServeTaskPluginImageProtocolSubmissionErrorUsesOpenAIEnvelope(t *testing.T) {
 	pinned := imageProtocolTestEndpoint(t)
 	c, recorder := newImageProtocolTestContext("")
@@ -1783,10 +1790,38 @@ func TestServeTaskPluginImageProtocolSubmissionErrorUsesOpenAIEnvelope(t *testin
 	var response map[string]any
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 	errorBody := response["error"].(map[string]any)
-	assert.Equal(t, "InvalidParameter", errorBody["code"])
+	assert.Equal(t, "invalid_request_error", errorBody["code"])
 	assert.Equal(t, "invalid_request_error", errorBody["type"])
-	assert.Contains(t, errorBody["message"], "n must be 1")
+	assert.Contains(t, errorBody["message"], "Please check the input")
+	assert.NotContains(t, errorBody["message"], "n must be 1")
 	assert.NotContains(t, errorBody["message"], "request_id")
+}
+
+func TestServeTaskPluginImageProtocolErrorBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, code, message, want string
+		local                     bool
+		status                    int
+	}{
+		{"local input", "invalid_request", "prompt is required", "prompt is required", true, 400},
+		{"quota", "insufficient_user_quota", "insufficient quota", "insufficient quota", false, 403},
+		{"plugin validation", "plugin_request_invalid", "SUPPLIER see https://support.secondary.invalid", "Please check the input", true, 400},
+		{"plugin usage", "plugin_usage_invalid", "SUPPLIER usage hook failed", "Please check the input", true, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pinned := imageProtocolTestEndpoint(t)
+			c, recorder := newImageProtocolTestContext("")
+			deps := pluginProtocolTestDeps()
+			deps.submit = func(*gin.Context, *relaycommon.RelayInfo) (*taskSubmissionOutcome, *dto.TaskError) {
+				return nil, &dto.TaskError{Code: tc.code, Message: tc.message, StatusCode: tc.status, LocalError: tc.local}
+			}
+			serveTaskPluginImageProtocol(c, pinned, deps)
+			assert.Equal(t, tc.status, recorder.Code)
+			assert.Contains(t, recorder.Body.String(), tc.want)
+			assert.NotContains(t, recorder.Body.String(), "SUPPLIER")
+			assert.NotContains(t, recorder.Body.String(), "secondary.invalid")
+		})
+	}
 }
 
 // A synchronous image submission is billable the moment DashScope accepts it.

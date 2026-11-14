@@ -631,7 +631,8 @@ export function convertStreamEvent(ctx, input) {
 		outcome := newVendor(t, eventStreamFrame("exception", "throttlingException", `{"message":"slow down"}`))
 
 		assert.Equal(t, http.StatusTooManyRequests, outcome.status, outcome.body)
-		assert.Contains(t, outcome.body, "slow down")
+		assert.Contains(t, outcome.body, "The model service is busy")
+		assert.NotContains(t, outcome.body, "slow down")
 		assert.Zero(t, outcome.quota)
 	})
 

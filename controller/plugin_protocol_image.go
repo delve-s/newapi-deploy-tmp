@@ -113,9 +113,8 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 		if reason == "" {
 			reason = "image generation failed"
 		}
-		// The fail reason comes from the upstream, so mask the channel address in it.
+		// Keep the provider reason internally; the public envelope is projected below.
 		taskErr = service.TaskErrorWrapper(errors.New(reason), "image_generation_failed", http.StatusBadRequest, common.UpstreamAddresses(c)...)
-		taskErr.LocalError = true
 		respondTaskPluginImageError(c, taskErr)
 		return
 	}
@@ -171,7 +170,18 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 			item["b64_json"] = encoded
 		}
 	}
-	c.JSON(http.StatusOK, response)
+	common.SetContextKey(c, constant.ContextKeyChannelId, task.ChannelId)
+	common.SetContextKey(c, constant.ContextKeyOriginalModel, protocolRequest.Model)
+	encoded, err := common.Marshal(response)
+	if err == nil {
+		encoded, err = service.PublicRelayPayload(c, encoded)
+	}
+	if err != nil {
+		logger.LogError(c, common.LogText("prepare task protocol image delivery failed: %s", err.Error()))
+		respondPluginProtocolError(c, http.StatusBadGateway, "task_protocol_error", "Failed to prepare image delivery")
+		return
+	}
+	c.Data(http.StatusOK, "application/json", encoded)
 }
 
 // waitTaskPluginImageTask polls an asynchronous image task inside the client
@@ -234,8 +244,8 @@ func taskPluginImageResponseFormat(request pluginruntime.ProtocolRequestContext)
 }
 
 // respondTaskPluginImageError writes an OpenAI error envelope for the Images
-// API. DashScope failure bodies arrive as JSON {code, message}; their message
-// is surfaced so a client sees the vendor reason instead of raw JSON.
+// API. Upstream diagnostics stay in the durable task and request reports.
+// Local validation and quota errors keep their actionable messages.
 func respondTaskPluginImageError(c *gin.Context, taskErr *dto.TaskError) {
 	service.RecordRequestPolicyTermination(c, taskSubmissionAPIError(taskErr))
 	status := http.StatusInternalServerError
@@ -244,19 +254,15 @@ func respondTaskPluginImageError(c *gin.Context, taskErr *dto.TaskError) {
 	}
 	code := taskErr.Code
 	message := taskErr.Message
-	var upstream struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}
-	if common.UnmarshalJsonStr(message, &upstream) == nil && strings.TrimSpace(upstream.Message) != "" {
-		message = upstream.Message
-		if strings.TrimSpace(upstream.Code) != "" {
-			code = upstream.Code
-		}
-	}
 	errorType := "new_api_error"
 	if status < http.StatusInternalServerError {
 		errorType = "invalid_request_error"
+	}
+	internalDiagnostic := strings.HasPrefix(code, "plugin_") || code == "model_mapping_failed"
+	if (internalDiagnostic || !taskErr.LocalError) && code != string(types.ErrorCodeInsufficientUserQuota) && code != string(types.ErrorCodePreConsumeTokenQuotaFailed) {
+		public := types.PublicUpstreamError(types.OpenAIError{Code: code}, status)
+		code, _ = public.Code.(string)
+		message, errorType = service.LocalizePublicRelayMessage(c, public.Message), public.Type
 	}
 	c.JSON(status, gin.H{"error": gin.H{
 		"message": common.MessageWithRequestId(message, c.GetString(common.RequestIdKey)),

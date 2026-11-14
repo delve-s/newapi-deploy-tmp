@@ -26,6 +26,7 @@ func newImageTestContext(t *testing.T, body, contentType string, isStream bool) 
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+	c.Set("channel_id", 1)
 
 	resp := &http.Response{
 		StatusCode: http.StatusOK,
@@ -484,7 +485,13 @@ func TestOpenaiImageHandlerUsesPositiveActualCountForFixedPrice(t *testing.T) {
 
 			require.Nil(t, err)
 			require.Equal(t, tt.wantCount, info.PriceData.OtherRatios()["n"])
-			require.Equal(t, tt.body, recorder.Body.String())
+			if strings.Contains(tt.body, "https://example.com/a.png") {
+				require.NotContains(t, recorder.Body.String(), "example.com")
+				require.Contains(t, recorder.Body.String(), "/v1/images/content/")
+				require.Contains(t, recorder.Body.String(), longImage)
+			} else {
+				require.JSONEq(t, tt.body, recorder.Body.String())
+			}
 		})
 	}
 }
@@ -510,14 +517,14 @@ func TestOpenaiImageStreamHandlerWrapsNonStandardDataShapes(t *testing.T) {
 			body:       `{"data":{"url":"https://example.com/a.png","b64_json":"first"}}`,
 			wantEvents: 1,
 			wantCount:  1,
-			wantBody:   []string{`"url":"https://example.com/a.png"`, `"b64_json":"first"`},
+			wantBody:   []string{`/v1/images/content/`, `"b64_json":"first"`},
 		},
 		{
 			name:       "split url and b64_json entries bill one image",
 			body:       `{"data":[{"url":"https://example.com/a.png"},{"b64_json":"first"}]}`,
 			wantEvents: 2,
 			wantCount:  1,
-			wantBody:   []string{`"url":"https://example.com/a.png"`, `"b64_json":"first"`},
+			wantBody:   []string{`/v1/images/content/`, `"b64_json":"first"`},
 		},
 		{
 			name:       "entries without image payload are dropped and keep requested count",
@@ -564,7 +571,7 @@ func TestOpenaiImageHandlersReturnJSONError(t *testing.T) {
 		require.Equal(t, http.StatusOK, err.StatusCode)
 		oaiError := err.ToOpenAIError()
 		require.Equal(t, "content moderation failed", oaiError.Message)
-		require.Equal(t, "upstream_error", oaiError.Type)
+		require.Equal(t, "invalid_request_error", oaiError.Type)
 		require.Equal(t, "content_moderation_failed", oaiError.Code)
 		require.Empty(t, recorder.Body.String())
 	})
@@ -595,8 +602,7 @@ func TestOpenaiImageHandlersReturnJSONError(t *testing.T) {
 }
 
 // TestOpenaiImageStreamHandlerRecordsUpstreamErrorEvent verifies that an error
-// event inside the SSE stream is recorded as a soft error while the payload is
-// still forwarded to the client.
+// event is recorded internally while its public projection hides diagnostics.
 func TestOpenaiImageStreamHandlerRecordsUpstreamErrorEvent(t *testing.T) {
 	oldMode := gin.Mode()
 	gin.SetMode(gin.TestMode)
@@ -625,9 +631,7 @@ func TestOpenaiImageStreamHandlerRecordsUpstreamErrorEvent(t *testing.T) {
 	require.True(t, info.StreamStatus.HasErrors())
 	require.Equal(t, 1, info.StreamStatus.TotalErrorCount())
 	require.Contains(t, info.StreamStatus.Errors[0].Message, "INTERNAL_ERROR")
-	// The scanner strips the upstream "event: error" line; the event name is
-	// rebuilt from the JSON "type" field (upstream_error). The error message
-	// is still forwarded in the data: payload (stream ID 77).
-	require.Contains(t, recorder.Body.String(), `event: upstream_error`)
-	require.Contains(t, recorder.Body.String(), `stream ID 77`)
+	require.Contains(t, recorder.Body.String(), `event: error`)
+	require.Contains(t, recorder.Body.String(), `"code":"upstream_error"`)
+	require.NotContains(t, recorder.Body.String(), `stream ID 77`)
 }

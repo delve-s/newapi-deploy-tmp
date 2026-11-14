@@ -43,7 +43,9 @@ func OpenaiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 	info.UpdateImageCount(openaiImageResponseCount(responseBody))
 
 	// 写入新的 response body
-	service.IOCopyBytesGracefully(c, resp, responseBody)
+	if err := service.IOCopyBytesGracefully(c, resp, responseBody); err != nil {
+		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 
 	normalizeOpenAIUsage(&usageResp.Usage)
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
@@ -141,6 +143,8 @@ func OpenaiImageStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp 
 	usage := &dto.Usage{}
 	var lastStreamData []byte
 	var completedImages int64
+	var projectionError error
+	deliveredMedia := false
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		raw := common.StringToByteSlice(data)
@@ -163,14 +167,36 @@ func OpenaiImageStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp 
 				completedImages++
 			}
 		}
-		if err := writeOpenaiImageStreamChunk(c, raw); err != nil {
+		public, err := service.PublicRelayPayload(c, raw)
+		if err != nil {
+			projectionError = err
 			sr.Stop(err)
+			return
+		}
+		if err := writeOpenaiImageStreamChunk(c, public); err != nil {
+			sr.Stop(err)
+			return
+		}
+		for _, key := range []string{"url", "b64_json", "partial_image_b64"} {
+			value := ojson.GetBytesNoCopy(public, key)
+			if value.Type == ojson.String && value.Raw != `""` {
+				deliveredMedia = true
+			}
 		}
 	})
 
+	if projectionError != nil {
+		if !deliveredMedia {
+			return nil, types.NewOpenAIError(fmt.Errorf("Failed to prepare image delivery"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		// A partially delivered generation keeps the usual consumption rules,
+		// but ends with an explicit safe failure rather than a success marker.
+		_ = helper.ResponseChunkData(c, dto.ResponsesStreamResponse{Type: "error"}, `{"type":"error","error":{"code":"upstream_error","message":"Failed to prepare image delivery"}}`)
+	}
+
 	// StreamScannerHandler consumes the upstream [DONE]; re-emit it so the
 	// client still receives a terminal data: [DONE].
-	if info.StreamStatus != nil && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
+	if projectionError == nil && info.StreamStatus != nil && info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
 		helper.Done(c)
 	}
 
@@ -183,8 +209,8 @@ func OpenaiImageStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp 
 	// guard only blocks lowering the charge: if completed events already
 	// exceed the recorded n, bill the higher actual count regardless.
 	if info.StreamStatus != nil {
-		upstreamFinished := info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone ||
-			info.StreamStatus.EndReason == relaycommon.StreamEndReasonEOF
+		upstreamFinished := projectionError == nil && (info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone ||
+			info.StreamStatus.EndReason == relaycommon.StreamEndReasonEOF)
 		if upstreamFinished || completedImages > int64(info.RequestedImageCount()) {
 			info.UpdateImageCount(completedImages)
 		}
@@ -278,6 +304,14 @@ func openaiImageJSONAsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo,
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
 
 	info.UpdateImageCount(openaiImageResponseCount(responseBody))
+
+	// Prepare every URL before opening the stream. A delivery configuration
+	// failure is a failed response, not a client disconnect after delivery.
+	publicBody, projectionErr := service.PublicRelayPayload(c, responseBody)
+	if projectionErr != nil {
+		return nil, types.NewOpenAIError(projectionErr, types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
+	responseBody = publicBody
 
 	helper.SetEventStreamHeaders(c)
 	c.Status(http.StatusOK)

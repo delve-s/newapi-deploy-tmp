@@ -64,6 +64,62 @@ func allowPrivateTaskMediaTest(t *testing.T) {
 	service.InitHttpClient()
 }
 
+func TestRelayImageCapabilityDownloadFiltersOriginAndCredentials(t *testing.T) {
+	task := setupGenericTaskTest(t)
+	allowPrivateTaskMediaTest(t)
+	previousSecret, previousAddress := common.CryptoSecret, system_setting.ServerAddress
+	common.CryptoSecret, system_setting.ServerAddress = "image-capability-test", "https://gateway.invalid"
+	t.Cleanup(func() { common.CryptoSecret, system_setting.ServerAddress = previousSecret, previousAddress })
+	requests := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		assert.Empty(t, r.Header.Get("Authorization"))
+		assert.Empty(t, r.Header.Get("Cookie"))
+		assert.Equal(t, "bytes=0-3", r.Header.Get("Range"))
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Range", "bytes 0-3/10")
+		w.Header().Set("X-Provider", "supplier.invalid")
+		w.Header().Set("Content-Disposition", `inline; filename="supplier.invalid.png"`)
+		w.Header().Set("ETag", `"supplier.invalid/version"`)
+		w.Header().Set("Set-Cookie", "supplier=secret")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte("data"))
+	}))
+	defer upstream.Close()
+	issued, err := service.BuildRelayImageURL(upstream.URL+"/image?signature=secret", task.ChannelId)
+	require.NoError(t, err)
+	u, err := url.Parse(issued)
+	require.NoError(t, err)
+	access := strings.TrimPrefix(u.Path, "/v1/images/content/")
+	for _, valid := range []bool{true, false} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(http.MethodGet, u.Path, nil)
+		c.Request.Header.Set("Range", "bytes=0-3")
+		c.Request.Header.Set("Authorization", "Bearer user-secret")
+		c.Request.Header.Set("Cookie", "user=secret")
+		token := access
+		if !valid {
+			token = "invalid" + token
+		}
+		c.Params = gin.Params{{Key: "access", Value: token}}
+		RelayImageContent(c)
+		if !valid {
+			assert.Equal(t, http.StatusForbidden, recorder.Code)
+			continue
+		}
+		require.Equal(t, http.StatusPartialContent, recorder.Code)
+		assert.Equal(t, "data", recorder.Body.String())
+		assert.Equal(t, "bytes 0-3/10", recorder.Header().Get("Content-Range"))
+		assert.Equal(t, "private, no-store", recorder.Header().Get("Cache-Control"))
+		for _, value := range recorder.Header() {
+			assert.NotContains(t, strings.Join(value, ","), "supplier.invalid")
+		}
+		assert.Empty(t, recorder.Header().Get("Set-Cookie"))
+	}
+	assert.Equal(t, 1, requests)
+}
+
 func TestGetTaskDoesNotProjectArtifacts(t *testing.T) {
 	task := setupGenericTaskTest(t)
 	task.FailReason = "https://stale-upstream.invalid/video.mp4"

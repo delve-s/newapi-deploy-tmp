@@ -1,14 +1,51 @@
 package service
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRelayImageAccessIsOpaqueExpiringAndBoundToChannel(t *testing.T) {
+	previousSecret, previousAddress := common.CryptoSecret, system_setting.ServerAddress
+	common.CryptoSecret, system_setting.ServerAddress = "image-capability-test", "https://gateway.invalid"
+	t.Cleanup(func() { common.CryptoSecret, system_setting.ServerAddress = previousSecret, previousAddress })
+	const target = "https://supplier.invalid/image?signature=secret"
+	issued, err := BuildRelayImageURL(target, 42)
+	require.NoError(t, err)
+	assert.NotContains(t, issued, "supplier")
+	assert.NotContains(t, issued, "signature")
+	u, err := url.Parse(issued)
+	require.NoError(t, err)
+	token := u.Path[len(relayImagePath):]
+	access, err := OpenRelayImageAccess(token)
+	require.NoError(t, err)
+	assert.Equal(t, target, access.URL)
+	assert.Equal(t, 42, access.ChannelID)
+	assert.Greater(t, access.Expires, time.Now().Unix())
+	_, err = OpenRelayImageAccess(token + "!")
+	require.Error(t, err)
+	access.Expires = time.Now().Add(-time.Minute).Unix()
+	raw, err := json.Marshal(access)
+	require.NoError(t, err)
+	aead, err := relayImageCipher()
+	require.NoError(t, err)
+	nonce := make([]byte, aead.NonceSize())
+	expired := base64.RawURLEncoding.EncodeToString(aead.Seal(nonce, nonce, raw, []byte(relayImagePath)))
+	_, err = OpenRelayImageAccess(expired)
+	require.Error(t, err)
+	for _, target := range []string{"file:///etc/passwd", "https://user:password@supplier.invalid/image", "https://supplier.invalid/image#fragment"} {
+		_, err := BuildRelayImageURL(target, 42)
+		require.Error(t, err)
+	}
+}
 
 func TestTaskArtifactAccessBindsTaskAndKey(t *testing.T) {
 	previousSecret := common.CryptoSecret

@@ -323,7 +323,29 @@ func TestRelayOnlyPluginMatchesAdvancedCustomChannel(t *testing.T) {
 				tc.sent(t, wantRequest)
 			}
 			assert.Equal(t, wantRequest, gotRequest)
-			assert.Equal(t, normalizedReply(want.body), normalizedReply(got.body))
+			if name == "image generations" {
+				// Each reply issues fresh encrypted capabilities. Compare the
+				// image targets and count rather than the random ciphertext.
+				for _, reply := range []string{want.body, got.body} {
+					var images struct {
+						Data []struct {
+							URL string `json:"url"`
+						} `json:"data"`
+					}
+					require.NoError(t, common.Unmarshal([]byte(reply), &images))
+					require.Len(t, images.Data, 2)
+					for index, image := range images.Data {
+						_, token, ok := strings.Cut(image.URL, "/v1/images/content/")
+						require.True(t, ok, "images must use the gateway content route")
+						access, err := service.OpenRelayImageAccess(token)
+						require.NoError(t, err)
+						assert.Equal(t, fmt.Sprintf("https://img.example/%d.png", index+1), access.URL)
+						assert.NotContains(t, reply, "img.example")
+					}
+				}
+			} else {
+				assert.Equal(t, normalizedReply(want.body), normalizedReply(got.body))
+			}
 			assert.Equal(t, want.header.Get("Content-Type"), got.header.Get("Content-Type"))
 			assert.Positive(t, want.quota)
 			assert.Equal(t, want.quota, got.quota)
@@ -946,7 +968,8 @@ func TestPluginConverterLeavesErrorsToTheHost(t *testing.T) {
 	outcome := harness.post(t, "/v1/chat/completions", relayTestBody)
 
 	assert.Equal(t, http.StatusBadRequest, outcome.status, outcome.body)
-	assert.Contains(t, outcome.body, "bad prompt")
+	assert.Contains(t, outcome.body, "Please check the input")
+	assert.NotContains(t, outcome.body, "bad prompt")
 	assert.Zero(t, outcome.quota)
 }
 
@@ -1036,7 +1059,8 @@ export function convertStreamEvent() { throw new Error("a native response skips 
 	}
 	outcome := harness.post(t, "/v1/chat/completions", relayTestBody)
 	assert.Equal(t, http.StatusTooManyRequests, outcome.status, outcome.body)
-	assert.Contains(t, outcome.body, "vendor said slow down")
+	assert.Contains(t, outcome.body, "The model service is busy")
+	assert.NotContains(t, outcome.body, "vendor said slow down")
 	assert.Zero(t, outcome.quota)
 }
 
@@ -1129,10 +1153,10 @@ func respondWith(status int, contentType, body string) func(w http.ResponseWrite
 func TestPluginConverterMapsVendorErrors(t *testing.T) {
 	const rateLimited = `{"code":1302,"msg":"too many requests"}`
 	protocols := map[string]struct{ path, body, format string }{
-		"chat":      {path: "/v1/chat/completions", body: relayTestBody, format: `"code":"1302"`},
-		"responses": {path: "/v1/responses", body: `{"model":"` + relayTestModel + `","input":"hello there"}`, format: `"code":"1302"`},
+		"chat":      {path: "/v1/chat/completions", body: relayTestBody, format: `"code":"rate_limit_exceeded"`},
+		"responses": {path: "/v1/responses", body: `{"model":"` + relayTestModel + `","input":"hello there"}`, format: `"code":"rate_limit_exceeded"`},
 		"messages":  {path: "/v1/messages", body: `{"model":"` + relayTestModel + `","max_tokens":32,"messages":[{"role":"user","content":"hello there"}]}`, format: `"type":"error"`},
-		"gemini":    {path: "/v1beta/models/" + relayTestModel + ":generateContent", body: `{"contents":[{"role":"user","parts":[{"text":"hello there"}]}]}`, format: `"code":"1302"`},
+		"gemini":    {path: "/v1beta/models/" + relayTestModel + ":generateContent", body: `{"contents":[{"role":"user","parts":[{"text":"hello there"}]}]}`, format: `"code":"rate_limit_exceeded"`},
 	}
 	for name, protocol := range protocols {
 		t.Run("200 with an error code on "+name, func(t *testing.T) {
@@ -1144,7 +1168,9 @@ func TestPluginConverterMapsVendorErrors(t *testing.T) {
 			outcome := harness.post(t, protocol.path, protocol.body)
 
 			assert.Equal(t, http.StatusTooManyRequests, outcome.status, outcome.body)
-			assert.Contains(t, outcome.body, "too many requests")
+			assert.Contains(t, outcome.body, "The model service is busy")
+			assert.NotContains(t, outcome.body, "too many requests")
+			assert.NotContains(t, outcome.body, `"code":"1302"`)
 			assert.Contains(t, outcome.body, protocol.format, "the error comes in the client's protocol")
 			assert.Len(t, harness.upstream.captured(), 1)
 			assert.Zero(t, outcome.quota, "an error reply is refunded")
@@ -1159,8 +1185,10 @@ func TestPluginConverterMapsVendorErrors(t *testing.T) {
 		outcome := harness.post(t, "/v1/chat/completions", relayTestBody)
 
 		assert.Equal(t, http.StatusBadRequest, outcome.status, outcome.body)
-		assert.Contains(t, outcome.body, "prompt too long")
-		assert.Contains(t, outcome.body, `"code":"1214"`)
+		assert.Contains(t, outcome.body, "Please check the input")
+		assert.Contains(t, outcome.body, `"code":"invalid_request_error"`)
+		assert.NotContains(t, outcome.body, "prompt too long")
+		assert.NotContains(t, outcome.body, `"code":"1214"`)
 		assert.Zero(t, outcome.quota)
 	})
 	for name, tc := range map[string]struct {
@@ -1621,7 +1649,29 @@ func TestPluginConverterEndpointsBillLikeAdvancedCustom(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(gotRequest.Body), &converted))
 			assert.JSONEq(t, wantRequest.Body, string(converted.Input), "convertRequest gets the body the native route sends")
 			assert.Equal(t, tc.stream, converted.Stream)
-			assert.Equal(t, normalizedReply(want.body), normalizedReply(got.body))
+			if name == "image generations" {
+				// Each reply issues fresh encrypted capabilities. Compare the
+				// image targets and count rather than the random ciphertext.
+				for _, reply := range []string{want.body, got.body} {
+					var images struct {
+						Data []struct {
+							URL string `json:"url"`
+						} `json:"data"`
+					}
+					require.NoError(t, common.Unmarshal([]byte(reply), &images))
+					require.Len(t, images.Data, 2)
+					for index, image := range images.Data {
+						_, token, ok := strings.Cut(image.URL, "/v1/images/content/")
+						require.True(t, ok, "images must use the gateway content route")
+						access, err := service.OpenRelayImageAccess(token)
+						require.NoError(t, err)
+						assert.Equal(t, fmt.Sprintf("https://img.example/%d.png", index+1), access.URL)
+						assert.NotContains(t, reply, "img.example")
+					}
+				}
+			} else {
+				assert.Equal(t, normalizedReply(want.body), normalizedReply(got.body))
+			}
 			assert.Equal(t, want.header.Get("Content-Type"), got.header.Get("Content-Type"))
 			if !tc.unbilled {
 				assert.Positive(t, want.quota)
@@ -2302,4 +2352,17 @@ export function ingress(ctx, req) {
 	var task model.Midjourney
 	require.NoError(t, model.DB.Order("id DESC").First(&task).Error)
 	assert.Equal(t, "mail [email] a cat", task.Prompt)
+}
+
+func TestRelayImageCapabilityRouteRejectsInvalidAccessWithoutAPIKey(t *testing.T) {
+	r := gin.New()
+	SetRelayRouter(r)
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		recorder := httptest.NewRecorder()
+		r.ServeHTTP(recorder, httptest.NewRequest(method, "/v1/images/content/invalid", nil))
+		require.Equal(t, http.StatusForbidden, recorder.Code)
+		if method == http.MethodGet {
+			require.Contains(t, recorder.Body.String(), "image_access_invalid")
+		}
+	}
 }

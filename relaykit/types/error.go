@@ -97,6 +97,7 @@ type NewAPIError struct {
 	recordErrorLog *bool
 	errorType      ErrorType
 	errorCode      ErrorCode
+	upstream       bool
 	StatusCode     int
 	Metadata       json.RawMessage
 }
@@ -182,6 +183,21 @@ func (e *NewAPIError) SetMessage(message string) {
 	e.Err = errors.New(message)
 }
 
+// Transport/SDK failures also contain provider diagnostics, even when a host
+// adaptor wrapped them with NewError instead of WithOpenAIError.
+func (e *NewAPIError) isUpstreamDiagnostic() bool {
+	if e.upstream {
+		return true
+	}
+	switch e.errorCode {
+	case ErrorCodeDoRequestFailed, ErrorCodeAwsInvokeError, ErrorCodeChannelAwsClientError,
+		ErrorCodeReadResponseBodyFailed, ErrorCodeBadResponseStatusCode:
+		return true
+	default:
+		return false
+	}
+}
+
 // ToOpenAIError masks the upstream addresses in the message; pass those of the
 // channel that produced the error, or none when no channel did.
 func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
@@ -208,6 +224,11 @@ func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
 			Code:    e.errorCode,
 		}
 	}
+	if e.isUpstreamDiagnostic() {
+		return PublicUpstreamError(result, e.StatusCode)
+	}
+	// Metadata is diagnostic even for errors built locally from upstream data.
+	result.Metadata = nil
 	if e.errorCode != ErrorCodeCountTokenFailed {
 		result.Message = kitutil.MaskSensitiveInfo(result.Message, upstreamURLs...)
 	}
@@ -219,6 +240,15 @@ func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
 
 // ToClaudeError masks the upstream addresses like ToOpenAIError.
 func (e *NewAPIError) ToClaudeError(upstreamURLs ...string) ClaudeError {
+	if e.isUpstreamDiagnostic() {
+		public := e.ToOpenAIError(upstreamURLs...)
+		typeName := "api_error"
+		switch public.Type {
+		case "invalid_request_error", "authentication_error", "permission_error", "not_found_error", "rate_limit_error", "overloaded_error":
+			typeName = public.Type
+		}
+		return ClaudeError{Type: typeName, Message: public.Message}
+	}
 	var result ClaudeError
 	switch e.errorType {
 	case ErrorTypeOpenAIError:
@@ -293,7 +323,9 @@ func NewOpenAIError(err error, errorCode ErrorCode, statusCode int, ops ...NewAP
 		Type:    string(errorCode),
 		Code:    errorCode,
 	}
-	return WithOpenAIError(openaiError, statusCode, ops...)
+	result := WithOpenAIError(openaiError, statusCode, ops...)
+	result.upstream = false
+	return result
 }
 
 func InitOpenAIError(errorCode ErrorCode, statusCode int, ops ...NewAPIErrorOptions) *NewAPIError {
@@ -301,7 +333,9 @@ func InitOpenAIError(errorCode ErrorCode, statusCode int, ops ...NewAPIErrorOpti
 		Type: string(errorCode),
 		Code: errorCode,
 	}
-	return WithOpenAIError(openaiError, statusCode, ops...)
+	result := WithOpenAIError(openaiError, statusCode, ops...)
+	result.upstream = false
+	return result
 }
 
 func NewErrorWithStatusCode(err error, errorCode ErrorCode, statusCode int, ops ...NewAPIErrorOptions) *NewAPIError {
@@ -336,6 +370,7 @@ func WithOpenAIError(openAIError OpenAIError, statusCode int, ops ...NewAPIError
 	}
 	e := &NewAPIError{
 		RelayError: openAIError,
+		upstream:   true,
 		errorType:  ErrorTypeOpenAIError,
 		StatusCode: statusCode,
 		Err:        errors.New(openAIError.Message),
@@ -360,6 +395,7 @@ func WithClaudeError(claudeError ClaudeError, statusCode int, ops ...NewAPIError
 	}
 	e := &NewAPIError{
 		RelayError: claudeError,
+		upstream:   true,
 		errorType:  ErrorTypeClaudeError,
 		StatusCode: statusCode,
 		Err:        errors.New(claudeError.Message),

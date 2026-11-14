@@ -845,11 +845,11 @@ func TestReportResponses(t *testing.T) {
 	}{
 		"upstream error": {
 			write: func(c *gin.Context) {
-				c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"message": "upstream overloaded", "type": "server_error", "code": "overloaded"}})
+				c.JSON(http.StatusServiceUnavailable, gin.H{"error": types.PublicUpstreamError(types.OpenAIError{Message: "upstream overloaded", Type: "server_error", Code: "overloaded"}, http.StatusServiceUnavailable)})
 			},
 			apiErr: types.WithOpenAIError(types.OpenAIError{Message: "upstream overloaded", Type: "server_error", Code: "overloaded"}, http.StatusServiceUnavailable),
-			want: `{"status":503,"contentType":"application/json; charset=utf-8","stream":false,"body":{"error":{"message":"upstream overloaded","type":"server_error","code":"overloaded"}},"bytes":BYTES,"truncated":false,
-				"error":{"status":503,"code":"overloaded","type":"server_error","message":"upstream overloaded"},"cost":{"quota":0,"usd":0}}`,
+			want: `{"status":503,"contentType":"application/json; charset=utf-8","stream":false,"body":{"error":{"message":"The model service could not complete the request. Please try again later.","type":"api_error","code":"upstream_error","param":""}},"bytes":BYTES,"truncated":false,
+				"error":{"status":503,"code":"upstream_error","type":"api_error","message":"The model service could not complete the request. Please try again later."},"cost":{"quota":0,"usd":0}}`,
 		},
 		"stream events": {
 			write: func(c *gin.Context) {
