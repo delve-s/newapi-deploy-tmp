@@ -1,0 +1,140 @@
+{
+  "automaticActivation": false,
+  "plugins": [
+    {
+      "key": "n10-sd",
+      "expected_active_version": "1.0.5",
+      "expected_active_sha256": "9c77ca2069f8789ee0ae074f6a8ce03dede7e79cc4c9c8365d01d27ff041bcf8",
+      "version": "1.0.6",
+      "sha256": "be2fab49d32f2fc5c8a6c072f045e054149db856c3610185dfd7e7d3916bb902",
+      "metadata_sha256": "180a506a25fa5682870a58db6c7b99bea911798ad0b869dd671cc1760cdfad59",
+      "hooks_sha256": {
+        "buildContentRequest": "4b66200bc89bca6a6f3440bd21fe1d0342532444ab4b50eafed4782f413e8a53",
+        "buildQueryRequest": "b95f9a67cdafdf234e41e8637f1702cc41fa8f995dabf93aa06c32fb30c9ebc7",
+        "buildSubmitRequest": "f1956721c782e59d9defc8b49f3d7017efcabbf2dc16a744d654fec03afdf128",
+        "extractUsage": "1a72b9e6751ed02c898a985752b0458e15ff6178540d7a20da5e68955a62c2d2",
+        "extractUsageOnComplete": "ebd99a1a480413f208fd7ed28ff856b6b50eb1cc5f3776c6c8646888237665da",
+        "listArtifacts": "2cc6de4e6ac26d2b3a91393b3ad2210884a1ea8f77f4943835ef0bfe377c7d0e",
+        "parseSubmitResponse": "5a8115fde26fcd9c04fe9e07254b223183838d4f72dcaf238b19c5a74e05ce01",
+        "parseTaskResult": "2df67aa63fc82d1f52e29bcaf5b43ccc31af16bd139cae0cb951661124088776",
+        "protocols.openai_video.decodeRequest": "cbcefacc44a2588c9ba410a763b1cc3a81fb32edad66569a4611e89f80959cdf"
+      }
+    },
+    {
+      "key": "n03-video",
+      "expected_active_version": "1.0.2",
+      "expected_active_sha256": "8c5b6cb6ffba9f181fba0e24f0caa14d3ab08420c5f0e09215fda7ce71c68230",
+      "version": "1.0.3",
+      "sha256": "9053f5b01bcf4924266bf66a7729fc915bae17db05a1078a41ded4f87e3ae9c9",
+      "metadata_sha256": "48c78245c95401df1fe8d12f511de907457e41bb12b4a5b31c32f4425529f955",
+      "hooks_sha256": {
+        "buildContentRequest": "65dcf116eea51bc09229d1cbabbc5c453b00914318db2d0220abca00fedf541a",
+        "buildQueryRequest": "b95f9a67cdafdf234e41e8637f1702cc41fa8f995dabf93aa06c32fb30c9ebc7",
+        "buildSubmitRequest": "b856dd7cd49b2d33b29fd250862d66a730465d4fa7fe68b55fbbce55f075a9a1",
+        "extractUsage": "aabf4e6ee7b6ba6a7f5adf17cb99e8e965915da69bf67442a747abfbdcb13951",
+        "extractUsageOnComplete": "894b8573a4d2b3e419f5ad3436cf7664706a2d51fab3c10b3c4f92c92ccdb1e3",
+        "listArtifacts": "24dcded79831769181b6ef49b53b5b9d0bdb449ba24f3b85e9226c11acd2f61c",
+        "parseSubmitResponse": "f3b5b23aded39007d1c804c32c8db2181863229415dd6c6fed5356fd5cc7ee5a",
+        "parseTaskResult": "ed2dd6cdc9f103a6646327f9fe3716a21617b54cefb653886125c29f6f129587",
+        "protocols.openai_video.decodeRequest": "624693ec9ca4869f5dbd65d2a9d9ecbef4a279b53479ec6dbc5bbebc8e3e42de"
+      }
+    },
+    {
+      "key": "n12-video",
+      "expected_active_version": "1.0.4",
+      "expected_active_sha256": "52bdb42afb6a08f4f2a18a41494a583bac8f53d7612305332cec3e94fce66018",
+      "version": "1.0.5",
+      "sha256": "a7b562b4efa214cfb683f5e66daea028b3cf487948c239706631fade4194a07a",
+      "metadata_sha256": "ee101385a9551e0b4951b3927b06bb93f53adbde9f4cd95503484b0c47b74212",
+      "hooks_sha256": {
+        "buildContentRequest": "40a57fb9c7dba4647200cb0e3deebdd9b58de1ac09e2976cd27846a8665b6556",
+        "buildQueryRequest": "e15d9d8f7657aed1b3c83cf4bb353a6de9a934a89cbf5f00860a1da70342b3e9",
+        "buildSubmitRequest": "9e2cb18055cdf2928efe748a0e3ebbda3a44936f0cf87de1a2f2d53aba72ba80",
+        "extractUsage": "08a63e846221373d1b7d740b5ef3b4bc2f8c6757fc1b8a5af51449de39092e51",
+        "extractUsageOnComplete": "28c7e632a0658bf3b4a3b1d0f044b35173d56e4ba0a9de241effbe312eb1bf4c",
+        "listArtifacts": "2cc6de4e6ac26d2b3a91393b3ad2210884a1ea8f77f4943835ef0bfe377c7d0e",
+        "parseSubmitResponse": "059619a8625feb17998e441576f67b7a9892562610c81fb07fb2a1dbab27d93f",
+        "parseTaskResult": "6b892afcbba7663ac211962dfd6ef0ece773d461ca4e6348374bca615ca00822",
+        "protocols.openai_video.decodeRequest": "932624f770352e41adb5c78d5f4305536484b8924966184b2da26a22217b2a36"
+      }
+    },
+    {
+      "key": "n01-sd20",
+      "expected_active_version": "1.0.2",
+      "expected_active_sha256": "5d98033ee95b54fefb557f9d1b0e9eb5517f0cac9a131c23d897b8fa538a8de0",
+      "version": "1.0.3",
+      "sha256": "2c759c7468f7c6038cd44aea1db33d76a44f584343f493171a5dc030ce2d64c0",
+      "metadata_sha256": "e6014f258f153546198fc151c2133befd21251469f58d013a922548a697596cd",
+      "hooks_sha256": {
+        "buildContentRequest": "a94fcf618e94e3c6a3974eaef03e2ded64208b69bfe9598ce0e5ec7462972295",
+        "buildQueryRequest": "b95f9a67cdafdf234e41e8637f1702cc41fa8f995dabf93aa06c32fb30c9ebc7",
+        "buildSubmitRequest": "45962a4032aed38fd878954eed53c0c499697a8d3c360b35c38157ccadd8d035",
+        "extractUsage": "28ebdfbca08ccffe6ca41fb48860d27cddeae30876215972d99e408d7e70999e",
+        "extractUsageOnComplete": "b053775649a494a1ccc04a2ef7f4d8761919fafb92c332c51b1b1e7d0638072d",
+        "listArtifacts": "24dcded79831769181b6ef49b53b5b9d0bdb449ba24f3b85e9226c11acd2f61c",
+        "parseSubmitResponse": "39ab99bca764d0110f21688cdb02d1ec01e544de2805b07382e18a1e72de4747",
+        "parseTaskResult": "e26d14fbfc49a79af749bceb4f18fdbe0bb4a3f076fcf35a94cf450f54f86ffd",
+        "protocols.openai_responses.decodeRequest": "1be7a280adcbd35e6889baabf5f4714db2e16d2ef1872763f774dfe8b2d6b442",
+        "protocols.openai_responses.renderEvents": "feaeaa3ac85e4ccfce97adedb8aeda511bde7dab9759f9c2fc23fb2cf641275e",
+        "protocols.openai_responses.renderFinal": "8345448eff3827b93128c99770c37310ecdf6078b878807bd95d59a776e91153",
+        "protocols.openai_video.decodeRequest": "1be7a280adcbd35e6889baabf5f4714db2e16d2ef1872763f774dfe8b2d6b442"
+      }
+    },
+    {
+      "key": "n01-seedance-fast",
+      "expected_active_version": "1.0.1",
+      "expected_active_sha256": "b400a9037f6949731893c93855a902bf4fbc3d8edfaac8210da6ae8b5195281f",
+      "version": "1.0.2",
+      "sha256": "1113ea00f3509d9cdae4800e673e3e9c2d8cf83ec56e65b75a86fae6d8454ca0",
+      "metadata_sha256": "e1ea24638e112b9ee7ff5bbbc1ec92e4f961e3942fdad79fc7d6c95703c27466",
+      "hooks_sha256": {
+        "buildContentRequest": "a017935d61d0d3a5560d5a24a78151f48a925949ac1f8446c83e410db383e37f",
+        "buildQueryRequest": "4d9a6ed01e54e2a03142b6f8936b5c19d292b7ce7b9245d6ce23fb9d66173ec2",
+        "buildSubmitRequest": "311b792e7f5ec32918bfef25e4d16b40125aeac8690b72f124814ba604c24fe4",
+        "extractUsage": "d00a07c244b55d98bd323456a0d7f79e5005aa8aac98852b2d0e7abe5748dd13",
+        "extractUsageOnComplete": "e74637cb82317b617793fa54da31b26b0f0835c8e3ca3846d684f75d7350563b",
+        "listArtifacts": "db7a25a889147ad718aa3acd78075616b47d09faf3088a43e92b426101f2f8e5",
+        "parseSubmitResponse": "c526ad542756088b6322d5e165a4dc5fccb85cc5f7e0b171721115de190f1064",
+        "parseTaskResult": "b158e4048a8f2846b930dcdadb0a75b25bb36ebe070bce6b0a82bfb9797c93cf",
+        "protocols.openai_video.decodeRequest": "21b2dfc7ed434886d021e9d4fd5427caed409f851a05cebb14d001b45a7a2ad1"
+      }
+    },
+    {
+      "key": "n14-video",
+      "expected_active_version": "1.0.1",
+      "expected_active_sha256": "326b738a280d930b83ff8a40a17b54a23a59d8ae35110b651a3d82fe07c62d2b",
+      "version": "1.0.2",
+      "sha256": "9d1ced89088bad789d7ffd8948ec0113537afc271baafc8b29ec7b400880b540",
+      "metadata_sha256": "c596fbd48bd0281b736a8c73373dce22853cb4da394f03554ef8464cbae166a0",
+      "hooks_sha256": {
+        "buildContentRequest": "a8f53f8f3027dd44a0f0a6c5e5c4378b69b306f910230ad47323e58e5f231e36",
+        "buildQueryRequest": "71b8e9b070bce980ed82e365fc26f33df5a8f81cb98bd54cef327e5b1adc62d0",
+        "buildSubmitRequest": "689bdaa6349f17e271a2d66edf287c0a48f15896ffe8f42c1c963211c2c10e74",
+        "extractUsage": "0a13a79422547105b849767d481033e58a6911ba4e0cd61977a9b18e047feda7",
+        "extractUsageOnComplete": "a5263cf58f140b5723835a316d5d28b71b185d05a8ed421e5b1b16854e913dd9",
+        "listArtifacts": "2cc6de4e6ac26d2b3a91393b3ad2210884a1ea8f77f4943835ef0bfe377c7d0e",
+        "parseSubmitResponse": "b131a791878d8a1b20674a8bdbf239622a19137a2022dead5558c3dcd1c10b3a",
+        "parseTaskResult": "8989dc642313aeeec07bdb4dab4c1cd57b53072018dea040d6a28bc85852837c",
+        "protocols.openai_video.decodeRequest": "1f91b6ab9a230d081e547bc9a8104944c35e7f258cf9d62c841373497163dffd"
+      }
+    },
+    {
+      "key": "n13-video",
+      "expected_active_version": "1.1.1",
+      "expected_active_sha256": "5a80412da8f17d26a76822ba0594ae5f461a266e6e1d0a062d780b57cf45359d",
+      "version": "1.1.2",
+      "sha256": "51127d15b9dfed07a7a7710bc7585ce67d1d44eba5cb1744739c8c325296212b",
+      "metadata_sha256": "f4b828f121252620eadbab03d5729857b6345f8f0454ce93f03d37e9ab9f32f9",
+      "hooks_sha256": {
+        "buildContentRequest": "28de5027d6e45035ca1864de73417fd2b74535976522d658501e344f9d99ced8",
+        "buildQueryRequest": "bf09e55561169f3cacbaccba5c7d0a388372460785e7e58c1d97d444047072fa",
+        "buildSubmitRequest": "52f74f78404e26009a86f233810b772fbf01bba3f29426425353c200d622216a",
+        "extractUsage": "c773950e7c0beea8b91b09e6882935cfec38465a7ee0e4125c8497934ed7b0ff",
+        "listArtifacts": "d7d7e2b004339e1dc129033d4d634d829ddf0456502e73fcf205b1397307a13f",
+        "parseSubmitResponse": "a42928adff92f501e3264229d245535a51f94b10e8f9210e92f894991653c5fd",
+        "parseTaskResult": "f3789603db130eee04658f5feffe9eadf07967c227c2ff63e6c27fc939dbcb2e",
+        "protocols.openai_video.decodeRequest": "e43ccf7a4d3248b1997f92d6264b743131051e6deefff466ffa9219a28309b28"
+      }
+    }
+  ]
+}

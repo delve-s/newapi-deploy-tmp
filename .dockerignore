@@ -7,6 +7,15 @@ Makefile
 docs
 .eslintcache
 .gocache
+.local-tests
+.local
+.env*
+data
+logs
+custom-plugins
+*.exe
+*.db
+*.db-*
 /web/node_modules
 /web/dist
 !THIRD-PARTY-LICENSES.md

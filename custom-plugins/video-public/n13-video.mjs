@@ -1,0 +1,130 @@
+const mapping = {};
+for (const variant of ["fast", "mini"]) for (const resolution of ["480p", "720p"])
+  mapping["Seedance2.0-" + variant + "-" + resolution + "-N13"] = "全能2.0-" + variant + "-" + resolution;
+mapping["Seedance2.0-720p-N13"] = "全能2.0-720p";
+mapping["Seedance2.5-720p-N13"] = "全能2.5-720p";
+const ratios = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+export const meta = {
+  apiVersion: 1, key: "n13-video", name: "N13 视频", icon: "text:N13",
+  description: { en: "N13 video task adapter", zh: "N13 视频任务接口" },
+  version: "1.1.2", author: { name: "DelveSoul" },
+  models: Object.keys(mapping).concat(Object.values(mapping)),
+  fetchMode: "per_task", upstreams: ["vendor", "new_api"], baseUrl: "https://xdfd22.top",
+  protocols: ["openai_video"],
+  usageSchema: {
+    seconds: { type: "number", unit: "second", description: { en: "Video duration", zh: "视频时长" } },
+    resolution: { enum: ["480p", "720p"], description: { en: "Resolution", zh: "分辨率" } }
+  }
+};
+function text(v) { return String(v === undefined || v === null ? "" : v).trim(); }
+function base(ctx) { return text(ctx.baseUrl).replace(/\/+$/, "").replace(/\/v1$/, ""); }
+function auth(ctx) { return { Authorization: "Bearer " + ctx.apiKey, "User-Agent": "Mozilla/5.0" }; }
+function unwrap(body) { return body && body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : body || {}; }
+function normalize(req, model) {
+  model = mapping[model] || model;
+  if (!Object.values(mapping).includes(model)) throw new Error("unsupported N13 model");
+  if (!req || typeof req !== "object" || Array.isArray(req)) throw new Error("request must be an object");
+  if (!text(req.prompt)) throw new Error("prompt is required");
+  if (req.n !== undefined && Number(req.n) !== 1) throw new Error("one video per request required");
+  if (req.seconds !== undefined && req.duration !== undefined && Number(req.seconds) !== Number(req.duration)) throw new Error("seconds and duration conflict");
+  const raw = req.seconds === undefined ? (req.duration === undefined ? 5 : req.duration) : req.seconds;
+  const seconds = Number(raw), resolution = model.endsWith("480p") ? "480p" : "720p";
+  const is25 = model === "全能2.5-720p", maxSeconds = is25 ? 30 : 15;
+  if (typeof raw === "boolean" || !Number.isInteger(seconds) || seconds < 4 || seconds > maxSeconds) throw new Error("duration must be an integer from 4 to " + maxSeconds);
+  if (req.resolution !== undefined && text(req.resolution).toLowerCase() !== resolution) throw new Error("resolution conflicts with model");
+  if (req.ratio !== undefined && req.aspect_ratio !== undefined && req.ratio !== req.aspect_ratio) throw new Error("ratio and aspect_ratio conflict");
+  const ratio = req.ratio === undefined ? (req.aspect_ratio === undefined ? "16:9" : req.aspect_ratio) : req.ratio;
+  if (!ratios.includes(ratio)) throw new Error("unsupported ratio");
+  if (req.content || req.image || req.input_reference) throw new Error("use HTTPS URL arrays: images, videos, audios");
+  const out = { model, prompt: req.prompt, seconds, resolution, ratio };
+  for (const pair of [["images", is25 ? 30 : 9], ["videos", is25 ? 10 : 3], ["audios", is25 ? 10 : 3]]) {
+    const value = req[pair[0]];
+    if (value === undefined) continue;
+    if (!Array.isArray(value) || value.length > pair[1] || value.some(u => typeof u !== "string" || !/^https:\/\/[^\s/]+\//i.test(u))) throw new Error("invalid " + pair[0] + " HTTPS URL array");
+    if (value.length) out[pair[0]] = value.slice();
+  }
+  return out;
+}
+export function buildSubmitRequest(ctx) {
+  if (ctx.action === "remix" || (ctx.files || []).length) throw new Error("use HTTPS reference URLs for a new video");
+  return { url: base(ctx) + "/v1/videos", method: "POST", headers: Object.assign(auth(ctx), { "Content-Type": "application/json" }), body: normalize(ctx.requestBody, text(ctx.upstreamModel || ctx.model)) };
+}
+export function parseSubmitResponse(ctx, resp) {
+  const b = unwrap(resp.body), id = b.id || b.task_id;
+  if (typeof id !== "string" || !id.startsWith("task_")) throw new Error("upstream task ID missing; check task history before resubmitting");
+  return { taskId: id, taskData: b };
+}
+export function extractUsage(ctx) {
+  if (ctx.usagePurpose === "billing_ratios") return null;
+  const b = normalize(ctx.requestBody, text(ctx.upstreamModel || ctx.model));
+  return { seconds: b.seconds, resolution: b.resolution };
+}
+export function buildQueryRequest(ctx) {
+  return { url: base(ctx) + "/v1/tasks/" + encodeURIComponent(ctx.taskId), method: "GET", headers: auth(ctx) };
+}
+export function parseTaskResult(ctx, body) {
+  const b = unwrap(body), status = text(b.status).toUpperCase();
+  if (b.task_id && b.task_id !== ctx.taskId) throw new Error("upstream task ID mismatch");
+  const statuses = { NOT_START: "QUEUED", SUBMITTED: "QUEUED", QUEUED: "QUEUED", IN_PROGRESS: "IN_PROGRESS", SUCCESS: "SUCCESS", FAILURE: "FAILURE", UNKNOWN: "UNKNOWN" };
+  const out = { status: statuses[status] || "UNKNOWN" };
+  if (b.progress) out.progress = text(b.progress);
+  if (out.status === "FAILURE") out.reason = text(b.fail_reason || (b.error || {}).message || b.message) || "video generation failed";
+  return out;
+}
+export function listArtifacts(task) { return task.status === "SUCCESS" ? [{ key: "video", type: "video", mimeType: "video/mp4" }] : []; }
+export function buildContentRequest(ctx) {
+  if (ctx.artifactKey !== "video") throw new Error("artifact_not_found");
+  const response = utils.fetch({ url: base(ctx) + "/v1/tasks/" + encodeURIComponent(ctx.upstreamTaskId) + "/artifacts", method: "GET", headers: auth(ctx) });
+  if (response.status !== 200) throw new Error("upstream artifact list HTTP " + response.status);
+  const b = unwrap(response.body);
+  if (b.task_id && b.task_id !== ctx.upstreamTaskId) throw new Error("artifact task ID mismatch");
+  const video = (b.artifacts || []).find(a => a.type === "video");
+  let url = text(video && video.content_url || b.legacy_content_url);
+  if (url.startsWith("/")) url = base(ctx) + url;
+  if (!url.startsWith(base(ctx) + "/v1/") || !/^https:\/\//i.test(url)) throw new Error("upstream signed video URL missing or invalid");
+  return { url, method: (ctx.clientRequest || {}).method || "GET", credentialless: true };
+}
+export const protocols = { openai_video: {
+  decodeRequest(ctx) {
+    const b = ctx.body || {}; let req;
+    if (b.kind === "json") req = b.value;
+    else if (b.kind === "multipart") {
+      if ((b.files || []).length) throw new Error("use HTTPS reference URLs");
+      req = {};
+      for (const k of Object.keys(b.fields || {})) {
+        const values = b.fields[k];
+        if (!Array.isArray(values) || values.length !== 1) throw new Error("provide field once: " + k);
+        req[k] = ["images", "videos", "audios"].includes(k) ? JSON.parse(values[0]) : values[0];
+      }
+    } else throw new Error("JSON or scalar multipart body required");
+    const model = text(ctx.model || (req || {}).model), out = normalize(req, text(ctx.upstreamModel) || model);
+    return { kind: "submit", model, action: (out.images || []).length || (out.videos || []).length ? "image_to_video" : "text_to_video", requestBody: out };
+  },
+  render(ctx, task) {
+    const statuses = { NOT_START: "queued", SUBMITTED: "queued", QUEUED: "queued", IN_PROGRESS: "in_progress", SUCCESS: "completed", FAILURE: "failed" };
+    const out = { id: task.task_id, object: "video", status: statuses[task.status] || "unknown" };
+    // Raw task data remains internal for polling, metering and artifact retrieval.
+    const d = task.data && typeof task.data === "object" && !Array.isArray(task.data) ? task.data : {};
+    for (const key of ["seconds", "duration"]) {
+      const value = d[key];
+      const scalar = typeof value === "number" || typeof value === "string" && value.trim() !== "";
+      if (scalar && Number.isFinite(Number(value)) && Number(value) >= 0) out[key] = value;
+    }
+    for (const key of ["resolution", "size", "ratio"]) {
+      const value = d[key];
+      if (typeof value === "string" && /^[0-9]{1,5}(?:[pP]|[xX:][0-9]{1,5})$/.test(value)) out[key] = value;
+    }
+    if (task.status === "SUCCESS") {
+      // Clients retrieve video through the authenticated content/artifact APIs.
+      // A public-origin URL would lose auth for callers on an internal origin.
+      const usage = {};
+      const source = d.usage && typeof d.usage === "object" ? d.usage : {};
+      for (const key of ["input_tokens", "output_tokens", "prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens"]) {
+        if (typeof source[key] === "number" && Number.isFinite(source[key]) && source[key] >= 0) usage[key] = source[key];
+      }
+      if (Object.keys(usage).length) out.usage = usage;
+    }
+    if (task.status === "FAILURE") out.error = { code: "video_generation_failed", message: "视频生成失败，请调整提示词或素材后重试；持续失败请联系管理员并提供任务编号。" };
+    return out;
+  }
+} };
