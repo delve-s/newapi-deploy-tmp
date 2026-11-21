@@ -74,7 +74,6 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
       },
       {
         skipAuthRefresh: true,
-        singleUseAuthorization: true,
       }
     )
     if (payload.passwordEncryptionEnabled && !res.data?.success) {
