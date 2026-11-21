@@ -306,6 +306,10 @@ func UpdateAuthFlowPayload(token string, match AuthFlowMatch, expected, payload 
 
 func DeleteExpiredAuthFlows(now time.Time) error {
 	cutoff := now.Add(-AuthFlowDefaultCleanupRetention)
-	return DB.Where("expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?)", cutoff, cutoff).
+	// Delegations also provide durable provenance in the primary database when
+	// the separate audit database is unavailable. Expiry still prevents login;
+	// ordinary authentication cleanup must not erase the issuer/target history.
+	return DB.Where("purpose <> ?", AuthFlowPurposeTemporaryLogin).
+		Where("expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?)", cutoff, cutoff).
 		Delete(&AuthFlow{}).Error
 }

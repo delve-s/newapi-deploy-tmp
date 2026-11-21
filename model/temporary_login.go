@@ -15,6 +15,7 @@ type TemporaryLoginPayload struct {
 	TargetAuthVersion int64                 `json:"target_auth_version"`
 	SessionID         string                `json:"session_id"`
 	RevokedAt         int64                 `json:"revoked_at,omitempty"`
+	RevokedBy         int                   `json:"revoked_by,omitempty"`
 }
 
 func ValidateTemporaryLoginIssuerWithTx(tx *gorm.DB, identity AuthSessionIdentity) error {
@@ -88,7 +89,10 @@ func RevokeTemporaryLoginGrant(identity AuthSessionIdentity, targetID int, grant
 		if err := common.UnmarshalJsonStr(flow.Payload, &payload); err != nil {
 			return err
 		}
-		payload.RevokedAt = time.Now().Unix()
+		if payload.RevokedAt == 0 {
+			payload.RevokedAt = time.Now().Unix()
+			payload.RevokedBy = identity.UserID
+		}
 		encoded, err := common.Marshal(payload)
 		if err != nil {
 			return err

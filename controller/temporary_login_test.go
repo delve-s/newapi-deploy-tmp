@@ -155,6 +155,55 @@ func TestTemporaryLoginRequiresRootAndProof(t *testing.T) {
 	require.Zero(t, count)
 }
 
+func TestTemporaryLoginRetainsDelegationWhenAuditDatabaseIsUnavailable(t *testing.T) {
+	for _, used := range []bool{false, true} {
+		t.Run(fmt.Sprint(used), func(t *testing.T) {
+			_, actor, target := setupAdminUserTest(t)
+			model.LOG_DB = nil
+			grant := issueTemporaryLoginForTest(t, actor, target)
+			var temporaryIdentity service.AuthIdentity
+			if used {
+				response := exchangeTemporaryLoginForTest(t, target.Username, grant.Password)
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				var result struct {
+					Data service.AuthBundle `json:"data"`
+				}
+				require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+				var err error
+				temporaryIdentity, err = service.ParseAccessToken(result.Data.AccessToken)
+				require.NoError(t, err)
+			}
+			operation := service.VerificationOperation{Scope: service.VerificationScopeTemporaryLoginRevoke, Context: []byte(fmt.Sprintf(`{"user_id":%d,"grant_id":%d}`, target.Id, grant.ID))}
+			proof := issueSecurityEnrollmentProof(t, actor, operation, service.VerificationMethodPassword)
+			response := adminUserRequest(http.MethodDelete, "/api/user/:id/temporary-login/:grant_id", "", proof, actor, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}, {Key: "grant_id", Value: fmt.Sprint(grant.ID)}}, AdminRevokeTemporaryLogin)
+			require.Contains(t, response.Body.String(), `"success":true`)
+			if used {
+				_, _, err := service.ValidateLoginSession(temporaryIdentity)
+				require.Error(t, err)
+			}
+			_, ordinary, err := model.CreateAuthFlow(model.AuthFlowCreate{Purpose: model.AuthFlowPurposeOAuth, ExpiresAt: time.Now().Add(time.Minute)})
+			require.NoError(t, err)
+			require.NoError(t, model.DeleteExpiredAuthFlows(time.Now().Add(48*time.Hour)))
+			var flow model.AuthFlow
+			require.NoError(t, model.DB.First(&flow, grant.ID).Error, "delegation provenance must survive ordinary authentication cleanup")
+			require.Equal(t, target.Id, flow.UserId)
+			var payload model.TemporaryLoginPayload
+			require.NoError(t, common.UnmarshalJsonStr(flow.Payload, &payload))
+			require.Equal(t, actor.UserID, payload.Authorization.UserID)
+			require.NotZero(t, payload.RevokedAt)
+			var fields map[string]any
+			require.NoError(t, common.UnmarshalJsonStr(flow.Payload, &fields))
+			require.EqualValues(t, actor.UserID, fields["revoked_by"])
+			require.Equal(t, used, flow.ConsumedAt != nil)
+			require.NotContains(t, flow.Payload, grant.Password)
+			var count int64
+			require.NoError(t, model.DB.Model(&model.AuthFlow{}).Where("id = ?", ordinary.Id).Count(&count).Error)
+			require.Zero(t, count, "ordinary expired authentication state must still be removed")
+			require.Equal(t, http.StatusUnauthorized, exchangeTemporaryLoginForTest(t, target.Username, grant.Password).Code)
+		})
+	}
+}
+
 func TestTemporaryLoginRevocationBeforeAndAfterUse(t *testing.T) {
 	for _, used := range []bool{false, true} {
 		t.Run(fmt.Sprint(used), func(t *testing.T) {
