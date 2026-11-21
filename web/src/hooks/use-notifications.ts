@@ -59,17 +59,7 @@ function getAnnouncementKey(item: Record<string, unknown>): string {
   return `hash:${hashString(fingerprint)}`
 }
 
-/**
- * Hook to manage notifications (Notice + Announcements)
- * Provides unread counts and read status management
- */
-export function useNotifications() {
-  const [popoverOpen, setPopoverOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<'notice' | 'announcements'>(
-    'notice'
-  )
-
-  // Fetch Notice from API
+export function useNotice() {
   const {
     data: noticeResponse,
     isLoading: noticeLoading,
@@ -79,6 +69,26 @@ export function useNotifications() {
     queryFn: async () => requireServerSuccess(await getNotice()),
     staleTime: 1000 * 60 * 5, // 5 minutes
   })
+
+  return {
+    notice: noticeResponse?.success ? (noticeResponse.data || '').trim() : '',
+    noticeBanner: noticeResponse?.banner,
+    noticeLoading,
+    refetchNotice,
+  }
+}
+
+export function useNotifications() {
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<'notice' | 'announcements'>(
+    'notice'
+  )
+  const {
+    notice: noticeContent,
+    noticeBanner,
+    noticeLoading,
+    refetchNotice,
+  } = useNotice()
 
   // Fetch Announcements from status
   const { status, loading: statusLoading } = useStatus()
@@ -98,11 +108,6 @@ export function useNotifications() {
     markAnnouncementsRead,
     isAnnouncementRead,
   } = useNotificationStore()
-
-  // Extract notice content
-  const noticeContent = noticeResponse?.success
-    ? (noticeResponse.data || '').trim()
-    : ''
 
   // Calculate unread counts
   const unreadCounts = useMemo(() => {
@@ -169,6 +174,7 @@ export function useNotifications() {
   return {
     // Data
     notice: noticeContent,
+    noticeBanner,
     announcements,
     loading: noticeLoading || statusLoading,
 
