@@ -40,14 +40,25 @@ func issueTemporaryLoginForTest(t *testing.T, identity service.AuthIdentity, tar
 
 func exchangeTemporaryLoginForTest(t *testing.T, username, password string) *httptest.ResponseRecorder {
 	t.Helper()
+	previous := common.PasswordLoginEnabled
+	common.PasswordLoginEnabled = true
+	defer func() { common.PasswordLoginEnabled = previous }()
 	response := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(response)
 	body, err := common.Marshal(map[string]string{"username": username, "password": password})
 	require.NoError(t, err)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/login/temporary", strings.NewReader(string(body)))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/login", strings.NewReader(string(body)))
 	c.Request.Header.Set("Content-Type", "application/json")
-	TemporaryLogin(c)
+	Login(c)
 	return response
+}
+
+func requireTemporaryLoginDenied(t *testing.T, response *httptest.ResponseRecorder) {
+	t.Helper()
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), `"success":false`)
+	require.NotContains(t, response.Body.String(), "temporary")
+	require.Empty(t, response.Result().Cookies())
 }
 
 func TestTemporaryLoginPreservesAccountAndIssuesFullTargetSession(t *testing.T) {
@@ -105,7 +116,7 @@ func TestTemporaryLoginPreservesAccountAndIssuesFullTargetSession(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, result.Data.Session.ExpiresAt, next.Session.ExpiresAt)
 	replay := exchangeTemporaryLoginForTest(t, target.Username, grant.Password)
-	require.Equal(t, http.StatusUnauthorized, replay.Code)
+	requireTemporaryLoginDenied(t, replay)
 	var auditCount int64
 	require.NoError(t, model.LOG_DB.Model(&model.AuditLog{}).Where("action = ?", "user.temporary_login.used").Count(&auditCount).Error)
 	require.EqualValues(t, 1, auditCount)
@@ -135,7 +146,7 @@ func TestTemporaryLoginRejectsInvalidAuthorizationAndChangedAccounts(t *testing.
 				require.NoError(t, model.DB.Model(operator).Update("role", common.RoleCommonUser).Error)
 			}
 			response := exchangeTemporaryLoginForTest(t, username, grant.Password)
-			require.Equal(t, http.StatusUnauthorized, response.Code, response.Body.String())
+			requireTemporaryLoginDenied(t, response)
 			require.NotContains(t, response.Body.String(), grant.Password)
 			var count int64
 			require.NoError(t, model.DB.Model(&model.UserSession{}).Where("user_id = ?", target.Id).Count(&count).Error)
@@ -199,7 +210,7 @@ func TestTemporaryLoginRetainsDelegationWhenAuditDatabaseIsUnavailable(t *testin
 			var count int64
 			require.NoError(t, model.DB.Model(&model.AuthFlow{}).Where("id = ?", ordinary.Id).Count(&count).Error)
 			require.Zero(t, count, "ordinary expired authentication state must still be removed")
-			require.Equal(t, http.StatusUnauthorized, exchangeTemporaryLoginForTest(t, target.Username, grant.Password).Code)
+			requireTemporaryLoginDenied(t, exchangeTemporaryLoginForTest(t, target.Username, grant.Password))
 		})
 	}
 }
@@ -227,7 +238,7 @@ func TestTemporaryLoginRevocationBeforeAndAfterUse(t *testing.T) {
 				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 				require.Contains(t, response.Body.String(), `"success":true`)
 			}
-			require.Equal(t, http.StatusUnauthorized, exchangeTemporaryLoginForTest(t, target.Username, grant.Password).Code)
+			requireTemporaryLoginDenied(t, exchangeTemporaryLoginForTest(t, target.Username, grant.Password))
 			if used {
 				_, _, err := service.ValidateLoginSession(temporaryIdentity)
 				require.Error(t, err)
@@ -317,10 +328,13 @@ func TestTemporaryLoginEncryptedTransportAndAbsoluteExpiry(t *testing.T) {
 	ciphertext, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, publicKey, []byte(grant.Password), nil)
 	require.NoError(t, err)
 	common.PasswordLoginEncryptionEnabled = true
-	require.Equal(t, http.StatusUnauthorized, exchangeTemporaryLoginForTest(t, target.Username, grant.Password).Code, "plaintext is forbidden when encryption is enabled")
+	requireTemporaryLoginDenied(t, exchangeTemporaryLoginForTest(t, target.Username, grant.Password))
 	body, err := common.Marshal(LoginRequest{Username: target.Username, PasswordEncrypted: base64.StdEncoding.EncodeToString(ciphertext), EncryptionKeyID: keyID})
 	require.NoError(t, err)
-	response := securityEnrollmentRequest(http.MethodPost, "/api/user/login/temporary", string(body), "", service.AuthIdentity{}, TemporaryLogin)
+	previous := common.PasswordLoginEnabled
+	common.PasswordLoginEnabled = true
+	defer func() { common.PasswordLoginEnabled = previous }()
+	response := securityEnrollmentRequest(http.MethodPost, "/api/user/login", string(body), "", service.AuthIdentity{}, Login)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var result struct {
 		Success bool               `json:"success"`

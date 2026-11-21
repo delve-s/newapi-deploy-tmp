@@ -17,11 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { act, renderHook } from '@testing-library/react'
+import { AxiosError, type AxiosAdapter } from 'axios'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { api, type RefreshOutcome } from '@/lib/api'
-import type { AuthBundle } from '@/stores/auth-store'
+import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
 
 import { executeLogout, login } from './api'
 import { useOAuthLogin } from './hooks/use-oauth-login'
@@ -180,14 +181,69 @@ describe('logout coordination', () => {
   })
 })
 
-test('temporary login uses its dedicated single-use transport', async () => {
+test('password login uses the existing endpoint without replaying one-time credentials', async () => {
   const post = vi
     .spyOn(api, 'post')
     .mockResolvedValue({ data: { success: true, data: bundle } })
-  await login({ username: 'test-user', password: 'one-time-test-code' }, true)
+  await login({
+    username: 'test-user',
+    password: 'one-time-test-code',
+    turnstile: 'captcha-proof',
+  })
   expect(post).toHaveBeenCalledWith(
-    '/api/user/login/temporary',
+    '/api/user/login?turnstile=captcha-proof',
     { username: 'test-user', password: 'one-time-test-code' },
-    { skipAuthRefresh: true, singleUseAuthorization: true }
+    { skipAuthRefresh: true }
   )
+})
+
+test('anonymous password login reaches the adapter without requiring or refreshing a session', async () => {
+  const previousAdapter = api.defaults.adapter
+  useAuthStore.getState().auth.reset()
+  const send = vi.spyOn(XMLHttpRequest.prototype, 'send')
+  const adapter = vi.fn<AxiosAdapter>(async (config) => ({
+    data: { success: true, data: bundle },
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+  }))
+  api.defaults.adapter = adapter
+  try {
+    const result = await login({
+      username: 'test-user',
+      password: 'one-time-test-code',
+    })
+    expect(result.success).toBe(true)
+    expect(adapter).toHaveBeenCalledTimes(1)
+    expect(adapter.mock.calls[0][0].url).toBe('/api/user/login?turnstile=')
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    api.defaults.adapter = previousAdapter
+  }
+})
+
+test('anonymous login rejection never refreshes or replays the submitted password', async () => {
+  const previousAdapter = api.defaults.adapter
+  useAuthStore.getState().auth.reset()
+  const send = vi.spyOn(XMLHttpRequest.prototype, 'send')
+  const adapter = vi.fn<AxiosAdapter>(async (config) => {
+    throw new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, undefined, {
+      data: { message: 'Invalid credentials' },
+      status: 401,
+      statusText: 'Unauthorized',
+      headers: {},
+      config,
+    })
+  })
+  api.defaults.adapter = adapter
+  try {
+    await expect(
+      login({ username: 'test-user', password: 'one-time-test-code' })
+    ).rejects.toThrow()
+    expect(adapter).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    api.defaults.adapter = previousAdapter
+  }
 })
