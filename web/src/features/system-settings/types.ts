@@ -142,6 +142,7 @@ export type SystemTaskFilters = {
 
 export type SiteSettings = {
   Notice: string
+  SiteNoticeBanner: string
   SystemName: string
   Logo: string
   Footer: string

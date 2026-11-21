@@ -179,8 +179,15 @@ func GetStatus(c *gin.Context) {
 func GetNotice(c *gin.Context) {
 	common.OptionMapRWMutex.RLock()
 	notice := common.OptionMap["Notice"]
+	rawBanner := common.OptionMap[system_setting.SiteNoticeBannerOptionKey]
 	common.OptionMapRWMutex.RUnlock()
-	serveRevalidatedJSON(c, notice)
+	banner, _ := system_setting.ParseSiteNoticeBanner(rawBanner)
+	if banner == nil {
+		serveRevalidatedJSON(c, notice)
+		return
+	}
+	serveRevalidatedContent(c, publicContentResponse{Success: true, Data: notice, Banner: banner},
+		common.ETagFor("public-notice-banner:v1", notice+"\x00"+rawBanner))
 }
 
 func GetAbout(c *gin.Context) {

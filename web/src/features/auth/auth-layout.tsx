@@ -31,11 +31,15 @@ type AuthLayoutProps = {
 export function AuthLayout({ children }: AuthLayoutProps) {
   const { t } = useTranslation()
   const { systemName, logo, loading } = useSystemConfig()
-  const { notice } = useNotice()
+  const { notice, noticeBanner } = useNotice()
 
   return (
     <div className='notice-layout relative max-w-none'>
-      <GlobalNoticeBanner notice={notice} className='sticky top-0 z-20' />
+      <GlobalNoticeBanner
+        notice={notice}
+        config={noticeBanner}
+        className='sticky top-0 z-20'
+      />
       <div className='relative grid min-h-[calc(100svh-var(--notice-offset))]'>
         <Link
           to='/'

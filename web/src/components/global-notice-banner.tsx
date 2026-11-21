@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/dialog'
 import { RichContent } from '@/components/rich-content'
 import { Button } from '@/components/ui/button'
+import type { SiteNoticeBanner } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useNotificationStore } from '@/stores/notification-store'
 
@@ -45,9 +46,11 @@ function getNoticeSummary(notice: string) {
 
 export function GlobalNoticeBanner({
   notice,
+  config,
   className,
 }: {
   notice: string
+  config?: SiteNoticeBanner
   className?: string
 }) {
   const { t } = useTranslation()
@@ -55,7 +58,13 @@ export function GlobalNoticeBanner({
   const setClosedUntilDate = useNotificationStore((s) => s.setClosedUntilDate)
   const markNoticeRead = useNotificationStore((s) => s.markNoticeRead)
   const title = t('System Notice')
-  const summary = useMemo(() => getNoticeSummary(notice), [notice])
+  const dialogBody = config?.dialog_body || notice
+  const showDetails = (config?.show_details ?? true) && !!dialogBody.trim()
+  const customText = config?.text
+  const summary = useMemo(
+    () => customText || getNoticeSummary(notice),
+    [customText, notice]
+  )
   const closedToday = closedUntilDate === new Date().toDateString()
 
   useEffect(() => {
@@ -71,7 +80,7 @@ export function GlobalNoticeBanner({
     return () => window.clearTimeout(timeout)
   }, [closedToday, setClosedUntilDate])
 
-  if (!notice.trim() || closedToday) return null
+  if ((!customText && !notice.trim()) || closedToday) return null
 
   return (
     <section
@@ -89,27 +98,33 @@ export function GlobalNoticeBanner({
         <p className='max-w-2xl min-w-0 truncate text-xs font-semibold sm:text-sm'>
           {summary || title}
         </p>
-        <Dialog
-          title={title}
-          onOpenChange={(open) => {
-            if (open) markNoticeRead(notice)
-          }}
-          trigger={
-            <Button
-              variant='ghost'
-              size='sm'
-              className='h-8 shrink-0 cursor-pointer rounded-full bg-[#f4d69e] px-2.5 text-xs font-semibold whitespace-nowrap text-[#2b1a09] hover:bg-[#ffe9bb] hover:text-[#2b1a09] focus-visible:ring-[#f8deb0] motion-reduce:transition-none sm:px-3'
-            >
-              {t('View details')}
-              <ArrowUpRight
-                aria-hidden='true'
-                className='hidden size-3.5 sm:block'
-              />
-            </Button>
-          }
-        >
-          <RichContent breaks content={notice} />
-        </Dialog>
+        {showDetails ? (
+          <Dialog
+            title={config?.dialog_title || title}
+            onOpenChange={(open) => {
+              if (open && notice && dialogBody === notice) {
+                markNoticeRead(notice)
+              }
+            }}
+            trigger={
+              <Button
+                variant='ghost'
+                size='sm'
+                className='h-8 max-w-[40%] cursor-pointer rounded-full bg-[#f4d69e] px-2.5 text-xs font-semibold text-[#2b1a09] hover:bg-[#ffe9bb] hover:text-[#2b1a09] focus-visible:ring-[#f8deb0] motion-reduce:transition-none sm:px-3'
+              >
+                <span className='truncate'>
+                  {config?.button_text || t('View details')}
+                </span>
+                <ArrowUpRight
+                  aria-hidden='true'
+                  className='hidden size-3.5 sm:block'
+                />
+              </Button>
+            }
+          >
+            <RichContent breaks content={dialogBody} />
+          </Dialog>
+        ) : null}
       </div>
       <Button
         type='button'

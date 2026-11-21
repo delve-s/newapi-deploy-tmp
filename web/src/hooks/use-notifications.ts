@@ -72,6 +72,7 @@ export function useNotice() {
 
   return {
     notice: noticeResponse?.success ? (noticeResponse.data || '').trim() : '',
+    noticeBanner: noticeResponse?.banner,
     noticeLoading,
     refetchNotice,
   }
@@ -82,7 +83,12 @@ export function useNotifications() {
   const [activeTab, setActiveTab] = useState<'notice' | 'announcements'>(
     'notice'
   )
-  const { notice: noticeContent, noticeLoading, refetchNotice } = useNotice()
+  const {
+    notice: noticeContent,
+    noticeBanner,
+    noticeLoading,
+    refetchNotice,
+  } = useNotice()
 
   // Fetch Announcements from status
   const { status, loading: statusLoading } = useStatus()
@@ -168,6 +174,7 @@ export function useNotifications() {
   return {
     // Data
     notice: noticeContent,
+    noticeBanner,
     announcements,
     loading: noticeLoading || statusLoading,
 

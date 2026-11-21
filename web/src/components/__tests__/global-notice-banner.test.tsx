@@ -21,9 +21,17 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { GlobalNoticeBanner } from '@/components/global-notice-banner'
+import type { SiteNoticeBanner } from '@/lib/api'
 import { useNotificationStore } from '@/stores/notification-store'
 
 describe('GlobalNoticeBanner', () => {
+  const config: SiteNoticeBanner = {
+    text: 'Banner-only summary',
+    show_details: true,
+    button_text: 'Read the update',
+    dialog_title: 'Service windows',
+    dialog_body: '**Saturday**: planned downtime',
+  }
   beforeEach(() => {
     useNotificationStore.setState({ closedUntilDate: null, lastReadNotice: '' })
   })
@@ -73,6 +81,30 @@ describe('GlobalNoticeBanner', () => {
     render(<GlobalNoticeBanner notice='Maintenance' />)
 
     expect(screen.queryByRole('region', { name: 'System Notice' })).toBeNull()
+  })
+
+  it('shows configured copy and opens the configured dialog without relying on a legacy notice', async () => {
+    const user = userEvent.setup()
+    render(<GlobalNoticeBanner notice='' config={config} />)
+
+    expect(screen.getByText('Banner-only summary')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Read the update' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Service windows',
+    })
+    expect(within(dialog).getByText('Saturday')).toBeVisible()
+  })
+
+  it('keeps the banner visible without a details trigger when the switch is off', () => {
+    render(
+      <GlobalNoticeBanner
+        notice='Legacy notice'
+        config={{ ...config, show_details: false }}
+      />
+    )
+
+    expect(screen.getByText('Banner-only summary')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Read the update' })).toBeNull()
   })
 
   it('shows the notice again at the next local midnight', () => {
