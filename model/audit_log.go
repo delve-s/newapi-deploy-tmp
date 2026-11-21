@@ -164,18 +164,12 @@ func GetAuditLogs(filter AuditLogFilter, start, limit, viewerRole int) ([]*Audit
 		})))
 	}
 	if viewerRole < common.RoleRootUser {
-		visibleRoles := []int{common.RoleCommonUser, common.RoleAdminUser}
-		if filter.SelfView && filter.UserId > 0 {
-			// Explicitly attributed actions on the viewer's own account.
-			query = query.Where("(actor_role IN ? OR (actor_role = ? AND auth_method = ? AND user_id = ?))",
-				visibleRoles, common.RoleRootUser, TemporaryLoginMethod, filter.UserId)
-		} else {
-			query = query.Where("actor_role IN ?", visibleRoles)
-		}
+		query = query.Where("actor_role IN ?", []int{common.RoleCommonUser, common.RoleAdminUser})
 	}
-	if !filter.SelfView && viewerRole < common.RoleRootUser {
-		// Earlier releases also wrote a target-owned login event for delegation.
-		// Those records remain visible to their owner and root.
+	if filter.SelfView || viewerRole < common.RoleRootUser {
+		// Delegation belongs to the internal administrator audit, including
+		// target-owned login events written by earlier releases.
+		query = query.Where("COALESCE(auth_method, '') <> ?", TemporaryLoginMethod)
 		query = query.Where("NOT (COALESCE(category, '') = ? AND COALESCE(action, '') = ? AND COALESCE(content, '') = ?)", AuditCategoryLogin, "login", "Logged in successfully via "+TemporaryLoginMethod)
 	}
 	if filter.UserId > 0 {

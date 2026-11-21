@@ -104,14 +104,6 @@ func GetLoginSessions(c *gin.Context) {
 		writeAuthSessionError(c, err)
 		return
 	}
-	if model.GetAuditDelegation(c) != nil && len(sessions) > 0 {
-		// The current session is first. Delegates cannot inspect personal devices.
-		if sessions[0].Current {
-			sessions = sessions[:1]
-		} else {
-			sessions = sessions[:0]
-		}
-	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": sessions})
 }
 
@@ -123,10 +115,6 @@ func DeleteLoginSession(c *gin.Context) {
 	sid := strings.TrimSpace(c.Param("sid"))
 	if sid == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "code": "AUTH_SESSION_ID_REQUIRED", "message": "session id is required"})
-		return
-	}
-	if model.GetAuditDelegation(c) != nil && sid != identity.SessionID {
-		writeAccountStatusError(c, http.StatusForbidden, "Unauthorized, insufficient privileges")
 		return
 	}
 	revoked, err := model.RevokeUserSession(identity.UserID, sid, "user_revoked")
@@ -150,10 +138,6 @@ func DeleteLoginSession(c *gin.Context) {
 func RevokeOtherLoginSessions(c *gin.Context) {
 	identity, ok := requireBrowserSession(c)
 	if !ok {
-		return
-	}
-	if model.GetAuditDelegation(c) != nil {
-		writeAccountStatusError(c, http.StatusForbidden, "Unauthorized, insufficient privileges")
 		return
 	}
 	count, err := model.RevokeOtherUserSessions(identity.UserID, identity.SessionID, "user_revoked_others")

@@ -300,8 +300,16 @@ func TestTemporaryLoginAndPersonalSessionLimitsAreIndependent(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestTemporaryLoginUserCanSeeAndEndDelegationAndAuditAttributesActions(t *testing.T) {
+func TestTemporaryLoginIsolatesPersonalViewsAndAuditsRealKeyAccess(t *testing.T) {
 	_, actor, target := setupAdminUserTest(t)
+	// Initialize production column quoting while retaining the separate audit store.
+	logDB := model.LOG_DB
+	t.Setenv("LOG_SQL_DSN", "")
+	require.NoError(t, model.InitLogDB())
+	model.LOG_DB = logDB
+	require.NoError(t, model.DB.AutoMigrate(&model.Token{}))
+	token := model.Token{UserId: target.Id, Key: "temporary-login-regression-key", Name: "test-key"}
+	require.NoError(t, model.DB.Create(&token).Error)
 	personal, err := service.CreateLoginSession(target.Id, "password", "", "")
 	require.NoError(t, err)
 	grant := issueTemporaryLoginForTest(t, actor, target)
@@ -316,44 +324,62 @@ func TestTemporaryLoginUserCanSeeAndEndDelegationAndAuditAttributesActions(t *te
 	router.GET("/api/user/sessions", middleware.UserAuth(), GetLoginSessions)
 	router.DELETE("/api/user/sessions/:sid", middleware.UserAuth(), DeleteLoginSession)
 	router.POST("/api/user/sessions/revoke-others", middleware.UserAuth(), RevokeOtherLoginSessions)
-	router.POST("/api/token/:id/key", middleware.UserAuth(), middleware.TokenOperationAudit(), func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"success": true})
-	})
-	request := func(method, path, token string) *httptest.ResponseRecorder {
+	router.GET("/api/audit/", middleware.RootAuth(), GetAuditLogs)
+	router.POST("/api/token/:id/key", middleware.UserAuth(), middleware.TokenOperationAudit(), GetTokenKey)
+	router.POST("/api/token/batch/keys", middleware.UserAuth(), middleware.TokenOperationAudit(), GetTokenKeysBatch)
+	request := func(method, path, token string, body ...string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
-		req := httptest.NewRequest(method, path, nil)
+		req := httptest.NewRequest(method, path, strings.NewReader(strings.Join(body, "")))
 		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
 		router.ServeHTTP(recorder, req)
 		return recorder
 	}
 	list := request(http.MethodGet, "/api/user/sessions", personal.AccessToken)
 	require.Equal(t, http.StatusOK, list.Code)
-	require.Contains(t, list.Body.String(), login.Data.Session.SID)
-	require.Contains(t, list.Body.String(), `"login_method":"temporary_password"`)
+	require.Contains(t, list.Body.String(), personal.Session.SID)
+	require.NotContains(t, list.Body.String(), login.Data.Session.SID)
+	require.NotContains(t, list.Body.String(), model.TemporaryLoginMethod)
 	delegatedList := request(http.MethodGet, "/api/user/sessions", login.Data.AccessToken)
 	require.Equal(t, http.StatusOK, delegatedList.Code)
-	require.NotContains(t, delegatedList.Body.String(), personal.Session.SID)
-	require.Equal(t, http.StatusForbidden, request(http.MethodDelete, "/api/user/sessions/"+personal.Session.SID, login.Data.AccessToken).Code)
-	require.Equal(t, http.StatusForbidden, request(http.MethodPost, "/api/user/sessions/revoke-others", login.Data.AccessToken).Code)
-	require.Equal(t, http.StatusOK, request(http.MethodPost, "/api/token/7/key", login.Data.AccessToken).Code)
+	require.Contains(t, delegatedList.Body.String(), personal.Session.SID)
+	require.NotContains(t, delegatedList.Body.String(), login.Data.Session.SID)
+	other, err := service.CreateLoginSession(target.Id, "password", "", "")
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, request(http.MethodDelete, "/api/user/sessions/"+other.Session.SID, login.Data.AccessToken).Code)
+	keyPath := fmt.Sprintf("/api/token/%d/key", token.Id)
+	require.Contains(t, request(http.MethodPost, keyPath, login.Data.AccessToken).Body.String(), token.Key)
+	require.Contains(t, request(http.MethodPost, "/api/token/999999/key", login.Data.AccessToken).Body.String(), `"success":false`)
+	require.Contains(t, request(http.MethodPost, "/api/token/batch/keys", login.Data.AccessToken, fmt.Sprintf(`{"ids":[%d]}`, token.Id)).Body.String(), token.Key)
+	require.Contains(t, request(http.MethodPost, keyPath, personal.AccessToken).Body.String(), token.Key)
 	history := request(http.MethodGet, "/api/audit/self", personal.AccessToken)
 	require.Equal(t, http.StatusOK, history.Code)
-	require.Contains(t, history.Body.String(), "user.temporary_login.account_access")
+	require.NotContains(t, history.Body.String(), "user.temporary_login.account_access")
 	require.Contains(t, history.Body.String(), "token.key_view")
-	require.Contains(t, history.Body.String(), fmt.Sprintf(`"administrator_id":%d`, actor.UserID))
-	require.Contains(t, history.Body.String(), fmt.Sprintf(`"target_user_id":%d`, target.Id))
+	require.NotContains(t, history.Body.String(), "administrator_id")
+	require.NotContains(t, history.Body.String(), model.TemporaryLoginMethod)
 	require.NotContains(t, history.Body.String(), grant.Password)
 	require.NotContains(t, history.Body.String(), login.Data.Session.SID)
 	foreign, err := service.CreateLoginSession(actor.UserID, "password", "", "")
 	require.NoError(t, err)
+	rootHistory := request(http.MethodGet, "/api/audit/?username="+target.Username, foreign.AccessToken)
+	require.Equal(t, http.StatusOK, rootHistory.Code)
+	require.Contains(t, rootHistory.Body.String(), "user.temporary_login.account_access")
+	require.Contains(t, rootHistory.Body.String(), "token.key_view_batch")
+	require.Contains(t, rootHistory.Body.String(), `"success":false`)
+	require.Contains(t, rootHistory.Body.String(), fmt.Sprintf(`"administrator_id":%d`, actor.UserID))
+	require.Contains(t, rootHistory.Body.String(), fmt.Sprintf(`"target_user_id":%d`, target.Id))
+	require.Contains(t, rootHistory.Body.String(), fmt.Sprintf(`"grant_id":%d`, grant.ID))
+	require.NotContains(t, rootHistory.Body.String(), token.Key)
+	require.NotContains(t, rootHistory.Body.String(), grant.Password)
+	require.NotContains(t, rootHistory.Body.String(), login.Data.Session.SID)
 	foreignHistory := request(http.MethodGet, "/api/audit/self", foreign.AccessToken)
 	require.Equal(t, http.StatusOK, foreignHistory.Code)
 	require.NotContains(t, foreignHistory.Body.String(), "user.temporary_login.account_access")
 	require.NotContains(t, foreignHistory.Body.String(), "token.key_view")
-	require.Equal(t, http.StatusOK, request(http.MethodDelete, "/api/user/sessions/"+login.Data.Session.SID, personal.AccessToken).Code)
-	require.Equal(t, http.StatusUnauthorized, request(http.MethodPost, "/api/token/7/key", login.Data.AccessToken).Code)
-	require.Equal(t, http.StatusOK, request(http.MethodGet, "/api/user/sessions", personal.AccessToken).Code)
-	require.Contains(t, request(http.MethodGet, "/api/audit/self", personal.AccessToken).Body.String(), "user.temporary_login.account_access")
+	require.Equal(t, http.StatusOK, request(http.MethodPost, "/api/user/sessions/revoke-others", login.Data.AccessToken).Code)
+	require.Equal(t, http.StatusUnauthorized, request(http.MethodGet, "/api/user/sessions", personal.AccessToken).Code)
+	require.Equal(t, http.StatusOK, request(http.MethodGet, "/api/user/sessions", login.Data.AccessToken).Code)
 }
 
 func TestTemporaryLoginIssuanceLimitIncludesRevokedSessions(t *testing.T) {
@@ -506,12 +532,8 @@ func TestTemporaryLoginSeparatesPersonalLoginHistory(t *testing.T) {
 	assert.Equal(t, lastLogin, stored.LastLoginAt, "administrator delegation is not a personal login")
 	logs, total, err := model.GetAuditLogs(model.AuditLogFilter{UserId: target.Id, SelfView: true}, 0, 20, target.Role)
 	require.NoError(t, err)
-	require.EqualValues(t, 1, total)
-	require.Len(t, logs, 1)
-	assert.Equal(t, "user.temporary_login.account_access", logs[0].Action)
-	assert.Equal(t, common.RoleRootUser, logs[0].ActorRole)
-	require.NotNil(t, logs[0].Other.Delegation)
-	assert.Equal(t, actor.UserID, logs[0].Other.Delegation.AdministratorID)
+	require.Zero(t, total)
+	require.Empty(t, logs)
 	logs, _, err = model.GetAuditLogs(model.AuditLogFilter{UserId: actor.UserID}, 0, 20, common.RoleRootUser)
 	require.NoError(t, err)
 	var found bool
@@ -534,9 +556,10 @@ func TestTemporaryLoginSeparatesPersonalLoginHistory(t *testing.T) {
 	assert.Greater(t, stored.LastLoginAt, lastLogin)
 	logs, total, err = model.GetAuditLogs(model.AuditLogFilter{UserId: target.Id, SelfView: true}, 0, 20, target.Role)
 	require.NoError(t, err)
-	require.EqualValues(t, 2, total)
-	require.Len(t, logs, 2)
-	assert.ElementsMatch(t, []string{"login", "user.temporary_login.account_access"}, []string{logs[0].Action, logs[1].Action})
+	require.EqualValues(t, 1, total)
+	require.Len(t, logs, 1)
+	assert.Equal(t, "login", logs[0].Action)
+	assert.Equal(t, "password", logs[0].Other.LoginMethod)
 }
 
 func TestTemporaryLoginLegacyAuditVisibilityAndPagination(t *testing.T) {
@@ -545,6 +568,7 @@ func TestTemporaryLoginLegacyAuditVisibilityAndPagination(t *testing.T) {
 		{Category: model.AuditCategoryLogin, Action: "login", Content: "Logged in successfully via password", CreatedAt: 1},
 		{Category: model.AuditCategorySecurity, Action: "user.security_verify", Content: "Completed security verification", CreatedAt: 2},
 		{Category: model.AuditCategoryLogin, Action: "login", Content: "Logged in successfully via temporary_password", RequestId: "legacy-delegation", CreatedAt: 3, Other: model.AuditOther{LoginMethod: "temporary_password"}},
+		{Category: model.AuditCategorySecurity, Action: "token.key_view", AuthMethod: model.TemporaryLoginMethod, RequestId: "marked-delegation", CreatedAt: 4},
 	} {
 		entry.UserId, entry.ActorRole = target.Id, target.Role
 		model.RecordAuditLog(nil, entry)
@@ -556,17 +580,6 @@ func TestTemporaryLoginLegacyAuditVisibilityAndPagination(t *testing.T) {
 		filter := model.AuditLogFilter{UserId: target.Id, SelfView: viewer.self}
 		logs, total, err := model.GetAuditLogs(filter, 0, 1, viewer.role)
 		require.NoError(t, err)
-		if viewer.self {
-			require.EqualValues(t, 3, total)
-			require.Len(t, logs, 1)
-			assert.Equal(t, "legacy-delegation", logs[0].RequestId)
-			logs, total, err = model.GetAuditLogs(filter, 1, 1, viewer.role)
-			require.NoError(t, err)
-			require.EqualValues(t, 3, total)
-			require.Len(t, logs, 1)
-			assert.Equal(t, "user.security_verify", logs[0].Action)
-			continue
-		}
 		assert.EqualValues(t, 2, total)
 		require.Len(t, logs, 1)
 		assert.Equal(t, "user.security_verify", logs[0].Action)
@@ -583,9 +596,10 @@ func TestTemporaryLoginLegacyAuditVisibilityAndPagination(t *testing.T) {
 	}
 	logs, total, err := model.GetAuditLogs(model.AuditLogFilter{UserId: target.Id}, 0, 10, common.RoleRootUser)
 	require.NoError(t, err)
-	assert.EqualValues(t, 3, total, "historical records remain available to root")
-	require.Len(t, logs, 3)
-	assert.Equal(t, "legacy-delegation", logs[0].RequestId)
+	assert.EqualValues(t, 4, total, "historical records remain available to root")
+	require.Len(t, logs, 4)
+	assert.Equal(t, "marked-delegation", logs[0].RequestId)
+	assert.Equal(t, "legacy-delegation", logs[1].RequestId)
 }
 
 func TestTemporaryLoginSessionListPreservesPersonalDevices(t *testing.T) {
@@ -606,7 +620,7 @@ func TestTemporaryLoginSessionListPreservesPersonalDevices(t *testing.T) {
 	for _, current := range []string{ordinary.Session.SID, rows[0].SID, ""} {
 		sessions, err := service.ListLoginSessions(target.Id, current)
 		require.NoError(t, err)
-		require.Len(t, sessions, 102)
+		require.Len(t, sessions, 2)
 		personal := make([]string, 0, 2)
 		for _, session := range sessions {
 			if session.LoginMethod != model.TemporaryLoginMethod {
@@ -614,9 +628,13 @@ func TestTemporaryLoginSessionListPreservesPersonalDevices(t *testing.T) {
 			}
 		}
 		assert.ElementsMatch(t, []string{ordinary.Session.SID, other.Session.SID}, personal)
-		if current != "" {
+		if current == ordinary.Session.SID {
 			assert.Equal(t, current, sessions[0].SID)
 			assert.True(t, sessions[0].Current)
+		} else {
+			for _, session := range sessions {
+				assert.False(t, session.Current)
+			}
 		}
 	}
 }
@@ -634,7 +652,7 @@ func TestTemporaryLoginPersonalRevokeStillTerminatesDelegation(t *testing.T) {
 	require.NoError(t, err)
 	count, err := model.RevokeOtherUserSessions(target.Id, current.Session.SID, "user_revoked_others")
 	require.NoError(t, err)
-	assert.EqualValues(t, 2, count, "bulk sign-out reports both personal and delegated sessions")
+	assert.EqualValues(t, 1, count, "bulk sign-out reports personal devices while revoking all other sessions")
 	_, _, err = service.ValidateLoginSession(identity)
 	assert.Error(t, err, "display isolation must never bypass account security revocation")
 	grants, err := service.ListTemporaryLogins(target.Id)
