@@ -397,6 +397,24 @@ export function buildAuditDetails(
   const op = isAuditDetailObject(metadata.op) ? metadata.op : {}
   const action = typeof op.action === 'string' ? op.action : entry.action || ''
   const params = isAuditDetailObject(op.params) ? { ...op.params } : {}
+  const delegation = isAuditDetailObject(metadata.delegation)
+    ? metadata.delegation
+    : {}
+  const legacyDelegation =
+    entry.category === 'login' &&
+    action === 'login' &&
+    (metadata.login_method === 'temporary_password' ||
+      entry.content === 'Logged in successfully via temporary_password')
+  const administratorId =
+    typeof delegation.administrator_id === 'number'
+      ? delegation.administrator_id
+      : undefined
+  const targetUserId =
+    typeof delegation.target_user_id === 'number'
+      ? delegation.target_user_id
+      : legacyDelegation
+        ? entry.user_id
+        : undefined
   const tokenOperation = buildTokenAuditOperation(
     action,
     params,
@@ -440,37 +458,44 @@ export function buildAuditDetails(
   if (entry.category === 'login') fallback = t('Login')
   if (entry.category === 'security') fallback = t('Account security')
   if (entry.category === 'access_token') fallback = t('Access Token')
-  const summary =
-    renderAuditContent(
-      {
-        op: { action, params: summaryParams },
-        audit_info: {
-          method: entry.method,
-          route: entry.route,
-          path: entry.route,
-          status: entry.status,
-          success: entry.success,
+  const summary = legacyDelegation
+    ? t('An administrator accessed your account')
+    : renderAuditContent(
+        {
+          op: { action, params: summaryParams },
+          audit_info: {
+            method: entry.method,
+            route: entry.route,
+            path: entry.route,
+            status: entry.status,
+            success: entry.success,
+          },
         },
-      },
-      t
-    ) || (entry.content && entry.content !== action ? entry.content : fallback)
+        t
+      ) ||
+      (entry.content && entry.content !== action ? entry.content : fallback)
   const admin = isAuditDetailObject(metadata.admin_info)
     ? metadata.admin_info
     : {}
   const actorName =
-    typeof admin.admin_username === 'string'
-      ? admin.admin_username
-      : entry.username
+    administratorId || legacyDelegation
+      ? t('Admin')
+      : typeof admin.admin_username === 'string'
+        ? admin.admin_username
+        : entry.username
   const actorId =
-    typeof admin.admin_id === 'number' || typeof admin.admin_id === 'string'
-      ? admin.admin_id
-      : entry.user_id
+    administratorId ??
+    (legacyDelegation
+      ? undefined
+      : typeof admin.admin_id === 'number' || typeof admin.admin_id === 'string'
+        ? admin.admin_id
+        : entry.user_id)
   let actor = actorName
   if (actorId) {
     actor = actorName ? `${actorName} (ID: ${actorId})` : `ID: ${actorId}`
   }
   let actorRole = ''
-  if ([1, 10, 100].includes(entry.actor_role)) {
+  if (!legacyDelegation && [1, 10, 100].includes(entry.actor_role)) {
     actorRole = AUDIT_ROLE_NAMES[entry.actor_role]
   }
   const authMethod =
@@ -480,6 +505,8 @@ export function buildAuditDetails(
   if (authMethod === 'session') authentication = t('Session')
   else if (authMethod === 'access_token') authentication = t('Access Token')
   else if (authMethod) authentication = loginMethodLabel(authMethod, t)
+  if (legacyDelegation)
+    authentication = loginMethodLabel('temporary_password', t)
 
   let targetName = ''
   if (typeof params.name === 'string') targetName = params.name
@@ -595,6 +622,7 @@ export function buildAuditDetails(
 
   const extra = { ...metadata }
   delete extra.op
+  delete extra.delegation
   delete extra.admin_info
   delete extra.audit_info
   delete extra.login_method
@@ -624,6 +652,11 @@ export function buildAuditDetails(
     actor,
     actorRole,
     target,
+    delegationTarget: targetUserId
+      ? entry.username
+        ? `${entry.username} (ID: ${targetUserId})`
+        : `ID: ${targetUserId}`
+      : '',
     authentication,
     fields,
     extra,

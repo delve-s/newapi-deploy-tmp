@@ -212,9 +212,19 @@ func classifyDashboardCredential(c *gin.Context) (*model.UserBase, service.AuthI
 		if err != nil {
 			return nil, service.AuthIdentity{}, dashboardCredentialInternal, err
 		}
-		_, user, err := service.ValidateLoginSession(identity)
+		session, user, err := service.ValidateLoginSession(identity)
 		if err != nil {
 			return nil, service.AuthIdentity{}, dashboardCredentialInternal, err
+		}
+		if session.LoginMethod == model.TemporaryLoginMethod {
+			delegation, err := model.TemporaryLoginAuditForSession(session)
+			if errors.Is(err, model.ErrAuthFlowInvalid) {
+				return nil, service.AuthIdentity{}, dashboardCredentialInternal, service.ErrLoginSessionRevoked
+			}
+			if err != nil {
+				return nil, service.AuthIdentity{}, dashboardCredentialInternal, err
+			}
+			model.SetAuditDelegation(c, delegation)
 		}
 		return user, identity, dashboardCredentialInternal, nil
 	}

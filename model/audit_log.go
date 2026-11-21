@@ -69,6 +69,18 @@ func AccessTokenFingerprint(token string) string {
 	return fmt.Sprintf("%x", digest)
 }
 
+const auditDelegationContextKey = "validated_audit_delegation"
+
+func SetAuditDelegation(c *gin.Context, delegation *AuditDelegation) {
+	c.Set(auditDelegationContextKey, delegation)
+}
+
+func GetAuditDelegation(c *gin.Context) *AuditDelegation {
+	value, _ := c.Get(auditDelegationContextKey)
+	delegation, _ := value.(*AuditDelegation)
+	return delegation
+}
+
 // RecordAuditLog captures safe request metadata only; raw URLs, query strings,
 // credentials and response/request bodies must never enter this table.
 func RecordAuditLog(c *gin.Context, entry AuditLog) {
@@ -80,6 +92,11 @@ func RecordAuditLog(c *gin.Context, entry AuditLog) {
 		entry.UserAgent = c.Request.UserAgent()
 		entry.Method = c.Request.Method
 		entry.Route = c.FullPath()
+		if delegation := GetAuditDelegation(c); delegation != nil && entry.UserId == delegation.TargetUserID {
+			entry.ActorRole = common.RoleRootUser
+			entry.AuthMethod = TemporaryLoginMethod
+			entry.Other.Delegation = delegation
+		}
 		if entry.Status == 0 {
 			entry.Status = c.Writer.Status()
 		}
@@ -147,11 +164,18 @@ func GetAuditLogs(filter AuditLogFilter, start, limit, viewerRole int) ([]*Audit
 		})))
 	}
 	if viewerRole < common.RoleRootUser {
-		query = query.Where("actor_role IN ?", []int{common.RoleCommonUser, common.RoleAdminUser})
+		visibleRoles := []int{common.RoleCommonUser, common.RoleAdminUser}
+		if filter.SelfView && filter.UserId > 0 {
+			// Explicitly attributed actions on the viewer's own account.
+			query = query.Where("(actor_role IN ? OR (actor_role = ? AND auth_method = ? AND user_id = ?))",
+				visibleRoles, common.RoleRootUser, TemporaryLoginMethod, filter.UserId)
+		} else {
+			query = query.Where("actor_role IN ?", visibleRoles)
+		}
 	}
-	if filter.SelfView || viewerRole < common.RoleRootUser {
+	if !filter.SelfView && viewerRole < common.RoleRootUser {
 		// Earlier releases also wrote a target-owned login event for delegation.
-		// Keep those original records for root while filtering before count/paging.
+		// Those records remain visible to their owner and root.
 		query = query.Where("NOT (COALESCE(category, '') = ? AND COALESCE(action, '') = ? AND COALESCE(content, '') = ?)", AuditCategoryLogin, "login", "Logged in successfully via "+TemporaryLoginMethod)
 	}
 	if filter.UserId > 0 {

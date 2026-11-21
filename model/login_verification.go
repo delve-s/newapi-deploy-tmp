@@ -59,6 +59,10 @@ func CreateUserSessionFromAuthFlow(token, purpose string, session *UserSession, 
 	if session == nil || validate == nil {
 		return ErrUserSessionInvalid
 	}
+	delegated := purpose == AuthFlowPurposeTemporaryLogin
+	if delegated != (session.LoginMethod == TemporaryLoginMethod) {
+		return ErrUserSessionInvalid
+	}
 	cacheDeadline := userSessionCacheDeadline()
 	_, err := ConsumeAuthFlowWithAction(token, AuthFlowMatch{
 		Purpose: purpose, UserId: session.UserID,
@@ -78,19 +82,8 @@ func CreateUserSessionFromAuthFlow(token, purpose string, session *UserSession, 
 		if err := validate(tx, flow, state); err != nil {
 			return err
 		}
-		now := time.Now().Unix()
-		var activeCount, issuanceCount int64
-		if err := tx.Model(&UserSession{}).Where("user_id = ? AND status = ? AND expires_at > ?", session.UserID, UserSessionStatusActive, now).Count(&activeCount).Error; err != nil {
+		if err := checkUserSessionLimits(tx, session.UserID, delegated); err != nil {
 			return err
-		}
-		if activeCount >= int64(common.UserSessionActiveLimit) {
-			return ErrUserSessionLimit
-		}
-		if err := tx.Model(&UserSession{}).Where("user_id = ? AND created_at > ?", session.UserID, now-common.UserSessionIssuanceWindowSeconds).Count(&issuanceCount).Error; err != nil {
-			return err
-		}
-		if issuanceCount >= int64(common.UserSessionIssuanceLimit) {
-			return ErrUserSessionIssuanceLimit
 		}
 		return createUserSessionWithTx(tx, session)
 	})

@@ -15,8 +15,17 @@ type AuditOther struct {
 	AdminInfo   *AuditAdminInfo   `json:"admin_info,omitempty"`
 	AuditInfo   *AuditRequestInfo `json:"audit_info,omitempty"`
 	RootInfo    AuditFields       `json:"root_info,omitempty"`
+	Delegation  *AuditDelegation  `json:"delegation,omitempty"`
 	LoginMethod string            `json:"login_method,omitempty"`
 	UserAgent   string            `json:"user_agent,omitempty"`
+}
+
+// AuditDelegation identifies the operator and the account affected by the
+// operation. It contains no authentication material.
+type AuditDelegation struct {
+	GrantID         int64 `json:"grant_id"`
+	AdministratorID int   `json:"administrator_id"`
+	TargetUserID    int   `json:"target_user_id"`
 }
 
 type AuditOperation struct {

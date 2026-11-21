@@ -10,6 +10,11 @@ import (
 
 const TemporaryLoginMethod = "temporary_password"
 
+const (
+	temporaryLoginActiveLimit   = 1
+	temporaryLoginIssuanceLimit = 5
+)
+
 // TemporaryLoginPayload is server-owned delegation state, never a client claim.
 // The session reference allows targeted revocation without touching other logins.
 type TemporaryLoginPayload struct {
@@ -18,6 +23,31 @@ type TemporaryLoginPayload struct {
 	SessionID         string                `json:"session_id"`
 	RevokedAt         int64                 `json:"revoked_at,omitempty"`
 	RevokedBy         int                   `json:"revoked_by,omitempty"`
+}
+
+// TemporaryLoginAuditForSession links an authenticated delegation to its
+// persisted issuer. The target and session IDs come from validated server state.
+func TemporaryLoginAuditForSession(session *UserSession) (*AuditDelegation, error) {
+	if session == nil || session.LoginMethod != TemporaryLoginMethod || session.UserID <= 0 || session.SID == "" {
+		return nil, ErrAuthFlowInvalid
+	}
+	var flows []AuthFlow
+	err := DB.Select("id", "payload").Where("purpose = ? AND user_id = ? AND consumed_at >= ?",
+		AuthFlowPurposeTemporaryLogin, session.UserID, time.Unix(session.CreatedAt, 0).Add(-time.Minute)).
+		Find(&flows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, flow := range flows {
+		var payload TemporaryLoginPayload
+		if err := common.UnmarshalJsonStr(flow.Payload, &payload); err != nil {
+			continue
+		}
+		if payload.SessionID == session.SID && payload.Authorization.UserID > 0 {
+			return &AuditDelegation{GrantID: flow.Id, AdministratorID: payload.Authorization.UserID, TargetUserID: session.UserID}, nil
+		}
+	}
+	return nil, ErrAuthFlowInvalid
 }
 
 func ValidateTemporaryLoginIssuerWithTx(tx *gorm.DB, identity AuthSessionIdentity) error {

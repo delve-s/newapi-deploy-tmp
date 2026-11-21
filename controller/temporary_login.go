@@ -115,6 +115,14 @@ func loginWithTemporaryPassword(c *gin.Context, username, password string) bool 
 	}
 	setAuthNoStore(c)
 	recordTemporaryLoginAudit(c, payload.Authorization.UserID, user.Id, grantID, "user.temporary_login.used")
+	model.RecordAuditLog(c, model.AuditLog{
+		UserId: user.Id, ActorRole: common.RoleRootUser, Category: model.AuditCategorySecurity,
+		Action: "user.temporary_login.account_access", AuthMethod: model.TemporaryLoginMethod, Success: true,
+		Content: "An administrator accessed your account",
+		Other: model.AuditOther{Delegation: &model.AuditDelegation{
+			GrantID: grantID, AdministratorID: payload.Authorization.UserID, TargetUserID: user.Id,
+		}},
+	})
 	writeLoginResponse(c, user, bundle)
 	return true
 }

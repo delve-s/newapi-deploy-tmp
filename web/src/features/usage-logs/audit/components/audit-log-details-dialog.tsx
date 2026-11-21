@@ -129,6 +129,9 @@ export function AuditLogDetailsDialog(props: { entry: AuditLog }) {
           {!detail.operation && detail.target && (
             <DetailRow label={t('Target')} value={detail.target} />
           )}
+          {detail.delegationTarget && (
+            <DetailRow label={t('Account')} value={detail.delegationTarget} />
+          )}
           {detail.authentication && (
             <DetailRow
               label={t('Authentication Method')}

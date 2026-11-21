@@ -113,6 +113,25 @@ it('uses the returned authentication method for personal access records', async 
   expect(within(dialog).queryByText('Session')).not.toBeInTheDocument()
 })
 
+it('attributes a delegated API key operation to its administrator and account', async () => {
+  const { dialog } = await openDetails({
+    ...entry,
+    user_id: 42,
+    username: 'account-owner',
+    category: 'security',
+    action: 'token.key_view',
+    auth_method: 'temporary_password',
+    other: {
+      op: { action: 'token.key_view', params: { id: 7 } },
+      delegation: { grant_id: 3, administrator_id: 12, target_user_id: 42 },
+    },
+  })
+  expect(within(dialog).getByText('Admin (ID: 12)')).toBeVisible()
+  expect(within(dialog).getByText('Administrator delegation')).toBeVisible()
+  expect(within(dialog).getByText('account-owner (ID: 42)')).toBeVisible()
+  expect(within(dialog).queryByText('delegation')).not.toBeInTheDocument()
+})
+
 it.each([
   ['token.create', '创建 API 令牌「1」（ID: 11）'],
   ['token.update', '更新 API 令牌「1」（ID: 11）'],

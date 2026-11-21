@@ -205,6 +205,52 @@ func CountUserSessionsCreatedSince(userID int, createdAfter int64) (int64, error
 	return count, err
 }
 
+func CheckPersonalUserSessionLimits(userID int) error {
+	return checkUserSessionLimits(DB, userID, false)
+}
+
+func checkUserSessionLimits(tx *gorm.DB, userID int, delegated bool) error {
+	now := time.Now().Unix()
+	active := "status = ? AND expires_at > ?"
+	recent := "created_at > ?"
+	createdAfter := now - common.UserSessionIssuanceWindowSeconds
+	sessions := tx.Model(&UserSession{}).Where("user_id = ?", userID)
+	if delegated {
+		// Redemption holds the target user lock. Use current reads to avoid
+		// counting from an older transaction snapshot under MySQL REPEATABLE READ.
+		sessions = lockForUpdate(sessions.Where("login_method = ?", TemporaryLoginMethod)).Session(&gorm.Session{})
+		var activeSIDs, recentSIDs []string
+		if err := sessions.Where(active, UserSessionStatusActive, now).Limit(temporaryLoginActiveLimit).Pluck("sid", &activeSIDs).Error; err != nil {
+			return err
+		}
+		if len(activeSIDs) >= temporaryLoginActiveLimit {
+			return ErrUserSessionLimit
+		}
+		if err := sessions.Where(recent, createdAfter).Limit(temporaryLoginIssuanceLimit).Pluck("sid", &recentSIDs).Error; err != nil {
+			return err
+		}
+		if len(recentSIDs) >= temporaryLoginIssuanceLimit {
+			return ErrUserSessionIssuanceLimit
+		}
+		return nil
+	}
+	sessions = sessions.Where("login_method <> ?", TemporaryLoginMethod).Session(&gorm.Session{})
+	var activeCount, issuanceCount int64
+	if err := sessions.Where(active, UserSessionStatusActive, now).Count(&activeCount).Error; err != nil {
+		return err
+	}
+	if activeCount >= int64(common.UserSessionActiveLimit) {
+		return ErrUserSessionLimit
+	}
+	if err := sessions.Where(recent, createdAfter).Count(&issuanceCount).Error; err != nil {
+		return err
+	}
+	if issuanceCount >= int64(common.UserSessionIssuanceLimit) {
+		return ErrUserSessionIssuanceLimit
+	}
+	return nil
+}
+
 func GetUserSessionBySID(sid string) (*UserSession, error) {
 	if sid == "" {
 		return nil, ErrUserSessionInvalid
@@ -438,31 +484,43 @@ func ListActiveUserSessions(userID int, currentSID string, now int64) ([]UserSes
 			UserSessionStatusActive,
 			now,
 			currentSID,
-		).Where("login_method <> ?", TemporaryLoginMethod).Limit(1).Find(&current).Error; err != nil {
+		).Limit(1).Find(&current).Error; err != nil {
 			return nil, err
 		}
 		if len(current) == 1 {
 			sessions = append(sessions, current[0])
 		}
 	}
-	remainingLimit := userSessionListLimit - len(sessions)
-
+	personalLimit := userSessionListLimit
+	delegationLimit := userSessionListLimit
+	if len(sessions) > 0 {
+		if sessions[0].LoginMethod == TemporaryLoginMethod {
+			delegationLimit--
+		} else {
+			personalLimit--
+		}
+	}
 	otherQuery := DB.Where(
 		"user_id = ? AND user_auth_version = ? AND status = ? AND expires_at > ?",
 		userID,
 		authVersion,
 		UserSessionStatusActive,
 		now,
-	).Where("login_method <> ?", TemporaryLoginMethod)
+	)
 	if currentSID != "" {
 		otherQuery = otherQuery.Where("sid <> ?", currentSID)
 	}
-	var others []UserSession
-	if err := otherQuery.Order("last_active_at DESC").Order("created_at DESC").Limit(remainingLimit).Find(&others).Error; err != nil {
+	otherQuery = otherQuery.Order("last_active_at DESC").Order("created_at DESC").Order("sid ASC").Session(&gorm.Session{})
+	var personal, delegations []UserSession
+	if err := otherQuery.Where("login_method <> ?", TemporaryLoginMethod).Limit(personalLimit).Find(&personal).Error; err != nil {
 		return nil, err
 	}
-	sessions = append(sessions, others...)
-	return sessions, nil
+	// Keep a separate display limit for legacy delegated sessions so they cannot
+	// crowd out any personal sessions or disappear behind personal activity.
+	if err := otherQuery.Where("login_method = ?", TemporaryLoginMethod).Limit(delegationLimit).Find(&delegations).Error; err != nil {
+		return nil, err
+	}
+	return append(append(sessions, personal...), delegations...), nil
 }
 
 // RotateUserSessionRefresh atomically rotates HMAC digests. The UPDATE itself
@@ -724,16 +782,15 @@ func AdvanceUserSessionAuthVersion(userID int, sid string, expectedSessionVersio
 }
 
 // RevokeOtherUserSessions revokes personal and delegated sessions alike.
-// Its count describes personal devices, matching ListActiveUserSessions.
 func RevokeOtherUserSessions(userID int, currentSID, reason string) (int64, error) {
-	return revokeUserSessions(userID, currentSID, reason, true)
+	return revokeUserSessions(userID, currentSID, reason)
 }
 
 func RevokeAllUserSessions(userID int, reason string) (int64, error) {
-	return revokeUserSessions(userID, "", reason, false)
+	return revokeUserSessions(userID, "", reason)
 }
 
-func revokeUserSessions(userID int, excludedSID, reason string, personalCountOnly bool) (int64, error) {
+func revokeUserSessions(userID int, excludedSID, reason string) (int64, error) {
 	if userID <= 0 {
 		return 0, ErrUserSessionInvalid
 	}
@@ -780,14 +837,6 @@ func revokeUserSessions(userID int, excludedSID, reason string, personalCountOnl
 				"revoked_reason": reason,
 			})
 			affected = result.RowsAffected
-			if result.Error == nil && personalCountOnly {
-				affected = 0
-				for i := range revoked {
-					if revoked[i].LoginMethod != TemporaryLoginMethod {
-						affected++
-					}
-				}
-			}
 			return result.Error
 		})
 		if err != nil {
