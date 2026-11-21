@@ -6,10 +6,13 @@ on:
     paths:
       - '.github/workflows/authentication-matrix.yml'
       - 'controller/temporary_login*'
+      - 'controller/user.go'
       - 'controller/security_enrollment_test.go'
       - 'model/auth_flow.go'
       - 'model/login_verification.go'
       - 'model/temporary_login.go'
+      - 'model/user_session.go'
+      - 'model/audit_log.go'
       - 'service/auth_session.go'
       - 'service/temporary_login.go'
       - 'service/security_verification.go'

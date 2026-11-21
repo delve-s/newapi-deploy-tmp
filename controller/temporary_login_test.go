@@ -19,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,12 +45,13 @@ func exchangeTemporaryLoginForTest(t *testing.T, username, password string) *htt
 	common.PasswordLoginEnabled = true
 	defer func() { common.PasswordLoginEnabled = previous }()
 	response := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(response)
 	body, err := common.Marshal(map[string]string{"username": username, "password": password})
 	require.NoError(t, err)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/login", strings.NewReader(string(body)))
-	c.Request.Header.Set("Content-Type", "application/json")
-	Login(c)
+	request := httptest.NewRequest(http.MethodPost, "/api/user/login", strings.NewReader(string(body)))
+	request.Header.Set("Content-Type", "application/json")
+	engine := gin.New()
+	engine.POST("/api/user/login", Login)
+	engine.ServeHTTP(response, request)
 	return response
 }
 
@@ -367,4 +369,128 @@ func TestTemporaryLoginCannotAuthenticateSensitiveOperations(t *testing.T) {
 	require.NoError(t, err)
 	_, err = service.VerifySecurityInput(identity, service.VerificationInput{Scope: service.VerificationScopePasswordChange, Method: service.VerificationMethodPassword, Password: grant.Password})
 	require.Error(t, err, "temporary credentials are never accepted as an account password or security proof")
+}
+
+func TestTemporaryLoginSeparatesPersonalLoginHistory(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	const lastLogin = int64(123)
+	require.NoError(t, model.DB.Model(target).Update("last_login_at", lastLogin).Error)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	response := exchangeTemporaryLoginForTest(t, target.Username, grant.Password)
+	require.Contains(t, response.Body.String(), `"success":true`)
+	stored, err := model.GetUserById(target.Id, true)
+	require.NoError(t, err)
+	assert.Equal(t, lastLogin, stored.LastLoginAt, "administrator delegation is not a personal login")
+	logs, total, err := model.GetAuditLogs(model.AuditLogFilter{UserId: target.Id, SelfView: true}, 0, 20, target.Role)
+	require.NoError(t, err)
+	assert.Zero(t, total)
+	assert.Empty(t, logs)
+	logs, _, err = model.GetAuditLogs(model.AuditLogFilter{UserId: actor.UserID}, 0, 20, common.RoleRootUser)
+	require.NoError(t, err)
+	var found bool
+	for _, entry := range logs {
+		if entry.Action == "user.temporary_login.used" {
+			found = true
+			assert.Equal(t, common.RoleRootUser, entry.ActorRole)
+			require.NotNil(t, entry.Other.Op)
+			params, err := common.Marshal(entry.Other.Op.Params)
+			require.NoError(t, err)
+			assert.JSONEq(t, fmt.Sprintf(`{"user_id":%d,"grant_id":%d}`, target.Id, grant.ID), string(params))
+		}
+	}
+	assert.True(t, found, "the real actor and target must remain auditable")
+
+	response = exchangeTemporaryLoginForTest(t, target.Username, "managed-password")
+	require.Contains(t, response.Body.String(), `"success":true`)
+	stored, err = model.GetUserById(target.Id, true)
+	require.NoError(t, err)
+	assert.Greater(t, stored.LastLoginAt, lastLogin)
+	logs, total, err = model.GetAuditLogs(model.AuditLogFilter{UserId: target.Id, SelfView: true}, 0, 20, target.Role)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total)
+	require.Len(t, logs, 1)
+	assert.Equal(t, "password", logs[0].Other.LoginMethod)
+}
+
+func TestTemporaryLoginLegacyAuditVisibilityAndPagination(t *testing.T) {
+	_, _, target := setupAdminUserTest(t)
+	for _, entry := range []model.AuditLog{
+		{Category: model.AuditCategoryLogin, Action: "login", Content: "Logged in successfully via password", CreatedAt: 1},
+		{Category: model.AuditCategorySecurity, Action: "user.security_verify", Content: "Completed security verification", CreatedAt: 2},
+		{Category: model.AuditCategoryLogin, Action: "login", Content: "Logged in successfully via temporary_password", RequestId: "legacy-delegation", CreatedAt: 3, Other: model.AuditOther{LoginMethod: "temporary_password"}},
+	} {
+		entry.UserId, entry.ActorRole = target.Id, target.Role
+		model.RecordAuditLog(nil, entry)
+	}
+	for _, viewer := range []struct {
+		role int
+		self bool
+	}{{common.RoleCommonUser, true}, {common.RoleAdminUser, false}, {common.RoleRootUser, true}} {
+		filter := model.AuditLogFilter{UserId: target.Id, SelfView: viewer.self}
+		logs, total, err := model.GetAuditLogs(filter, 0, 1, viewer.role)
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, total)
+		require.Len(t, logs, 1)
+		assert.Equal(t, "user.security_verify", logs[0].Action)
+		logs, total, err = model.GetAuditLogs(filter, 1, 1, viewer.role)
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, total)
+		require.Len(t, logs, 1)
+		assert.Equal(t, "Logged in successfully via password", logs[0].Content)
+		filter.RequestId = "legacy-delegation"
+		logs, total, err = model.GetAuditLogs(filter, 0, 10, viewer.role)
+		require.NoError(t, err)
+		assert.Zero(t, total)
+		assert.Empty(t, logs)
+	}
+	logs, total, err := model.GetAuditLogs(model.AuditLogFilter{UserId: target.Id}, 0, 10, common.RoleRootUser)
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, total, "historical records remain available to root")
+	require.Len(t, logs, 3)
+	assert.Equal(t, "legacy-delegation", logs[0].RequestId)
+}
+
+func TestTemporaryLoginPersonalSessionListFiltersBeforeLimit(t *testing.T) {
+	_, _, target := setupAdminUserTest(t)
+	ordinary, err := service.CreateLoginSession(target.Id, "password", "127.0.0.1", "personal")
+	require.NoError(t, err)
+	other, err := service.CreateLoginSession(target.Id, "password", "127.0.0.1", "other")
+	require.NoError(t, err)
+	// Exactly fill the list limit with management sessions newer than personal sessions.
+	now := time.Now().Unix()
+	rows := make([]model.UserSession, 100)
+	for i := range rows {
+		rows[i] = model.UserSession{SID: fmt.Sprintf("delegation-%03d", i), UserID: target.Id, Version: 1, UserAuthVersion: target.AuthVersion,
+			Status: model.UserSessionStatusActive, RefreshHash: "unused", LoginMethod: "temporary_password",
+			CreatedAt: now + 1, LastActiveAt: now + 1, ExpiresAt: now + 1800}
+	}
+	require.NoError(t, model.DB.Create(&rows).Error)
+	for _, current := range []string{ordinary.Session.SID, rows[0].SID, ""} {
+		sessions, err := service.ListLoginSessions(target.Id, current)
+		require.NoError(t, err)
+		require.Len(t, sessions, 2)
+		assert.ElementsMatch(t, []string{ordinary.Session.SID, other.Session.SID}, []string{sessions[0].SID, sessions[1].SID})
+	}
+}
+
+func TestTemporaryLoginPersonalRevokeStillTerminatesDelegation(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	current, err := service.CreateLoginSession(target.Id, "password", "127.0.0.1", "personal")
+	require.NoError(t, err)
+	_, err = service.CreateLoginSession(target.Id, "password", "127.0.0.1", "other-personal")
+	require.NoError(t, err)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	bundle, _, _, _, err := service.RedeemTemporaryLogin(target.Username, grant.Password, "127.0.0.1", "administrator")
+	require.NoError(t, err)
+	identity, err := service.ParseAccessToken(bundle.AccessToken)
+	require.NoError(t, err)
+	count, err := model.RevokeOtherUserSessions(target.Id, current.Session.SID, "user_revoked_others")
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count, "the personal-device count excludes management sessions")
+	_, _, err = service.ValidateLoginSession(identity)
+	assert.Error(t, err, "display isolation must never bypass account security revocation")
+	grants, err := service.ListTemporaryLogins(target.Id)
+	require.NoError(t, err)
+	require.Len(t, grants, 1)
+	assert.False(t, grants[0].SessionActive)
 }

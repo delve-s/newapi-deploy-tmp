@@ -114,7 +114,6 @@ func loginWithTemporaryPassword(c *gin.Context, username, password string) bool 
 		return false
 	}
 	setAuthNoStore(c)
-	c.Set("temporary_login_admin_id", payload.Authorization.UserID)
 	recordTemporaryLoginAudit(c, payload.Authorization.UserID, user.Id, grantID, "user.temporary_login.used")
 	writeLoginResponse(c, user, bundle)
 	return true

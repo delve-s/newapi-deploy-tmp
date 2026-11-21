@@ -438,7 +438,7 @@ func ListActiveUserSessions(userID int, currentSID string, now int64) ([]UserSes
 			UserSessionStatusActive,
 			now,
 			currentSID,
-		).Limit(1).Find(&current).Error; err != nil {
+		).Where("login_method <> ?", TemporaryLoginMethod).Limit(1).Find(&current).Error; err != nil {
 			return nil, err
 		}
 		if len(current) == 1 {
@@ -453,7 +453,7 @@ func ListActiveUserSessions(userID int, currentSID string, now int64) ([]UserSes
 		authVersion,
 		UserSessionStatusActive,
 		now,
-	)
+	).Where("login_method <> ?", TemporaryLoginMethod)
 	if currentSID != "" {
 		otherQuery = otherQuery.Where("sid <> ?", currentSID)
 	}
@@ -723,15 +723,17 @@ func AdvanceUserSessionAuthVersion(userID int, sid string, expectedSessionVersio
 	return &session, nil
 }
 
+// RevokeOtherUserSessions revokes personal and delegated sessions alike.
+// Its count describes personal devices, matching ListActiveUserSessions.
 func RevokeOtherUserSessions(userID int, currentSID, reason string) (int64, error) {
-	return revokeUserSessions(userID, currentSID, reason)
+	return revokeUserSessions(userID, currentSID, reason, true)
 }
 
 func RevokeAllUserSessions(userID int, reason string) (int64, error) {
-	return revokeUserSessions(userID, "", reason)
+	return revokeUserSessions(userID, "", reason, false)
 }
 
-func revokeUserSessions(userID int, excludedSID, reason string) (int64, error) {
+func revokeUserSessions(userID int, excludedSID, reason string, personalCountOnly bool) (int64, error) {
 	if userID <= 0 {
 		return 0, ErrUserSessionInvalid
 	}
@@ -778,6 +780,14 @@ func revokeUserSessions(userID int, excludedSID, reason string) (int64, error) {
 				"revoked_reason": reason,
 			})
 			affected = result.RowsAffected
+			if result.Error == nil && personalCountOnly {
+				affected = 0
+				for i := range revoked {
+					if revoked[i].LoginMethod != TemporaryLoginMethod {
+						affected++
+					}
+				}
+			}
 			return result.Error
 		})
 		if err != nil {

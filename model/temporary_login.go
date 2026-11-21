@@ -8,6 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const TemporaryLoginMethod = "temporary_password"
+
 // TemporaryLoginPayload is server-owned delegation state, never a client claim.
 // The session reference allows targeted revocation without touching other logins.
 type TemporaryLoginPayload struct {

@@ -138,9 +138,6 @@ func recordLoginAudit(user *model.User, c *gin.Context) {
 		LoginMethod: method,
 		UserAgent:   c.Request.UserAgent(),
 	}
-	if actorID := c.GetInt("temporary_login_admin_id"); actorID > 0 {
-		extra.AdminInfo = &model.AuditAdminInfo{AdminID: actorID, AdminRole: common.RoleRootUser, AuthMethod: "administrator_delegation"}
-	}
 	content := fmt.Sprintf("Logged in successfully via %s", method)
 	params := map[string]any{
 		"method": method,
@@ -205,10 +202,14 @@ func setupLoginAtAuthVersion(user *model.User, expectedAuthVersion int64, c *gin
 
 func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBundle) {
 	c.Set("login_method", bundle.Session.LoginMethod)
-	model.UpdateUserLastLoginAt(user.Id)
+	// Delegation is recorded against the administrator by recordTemporaryLoginAudit.
+	// It must not be represented as the account owner's own login activity.
+	if bundle.Session.LoginMethod != service.TemporaryLoginMethod {
+		model.UpdateUserLastLoginAt(user.Id)
+		recordLoginAudit(user, c)
+	}
 	service.WriteRefreshCookie(c, bundle.RefreshToken)
 	setAuthNoStore(c)
-	recordLoginAudit(user, c)
 	c.JSON(http.StatusOK, gin.H{
 		"message": "",
 		"success": true,

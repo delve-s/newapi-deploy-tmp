@@ -12,7 +12,7 @@ import (
 
 const TemporaryLoginCredentialTTL = 5 * time.Minute
 const TemporaryLoginSessionTTL = 30 * time.Minute
-const TemporaryLoginMethod = "temporary_password"
+const TemporaryLoginMethod = model.TemporaryLoginMethod
 
 type TemporaryLoginGrant struct {
 	ID               int64  `json:"id"`

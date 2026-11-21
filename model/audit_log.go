@@ -149,6 +149,11 @@ func GetAuditLogs(filter AuditLogFilter, start, limit, viewerRole int) ([]*Audit
 	if viewerRole < common.RoleRootUser {
 		query = query.Where("actor_role IN ?", []int{common.RoleCommonUser, common.RoleAdminUser})
 	}
+	if filter.SelfView || viewerRole < common.RoleRootUser {
+		// Earlier releases also wrote a target-owned login event for delegation.
+		// Keep those original records for root while filtering before count/paging.
+		query = query.Where("NOT (COALESCE(category, '') = ? AND COALESCE(action, '') = ? AND COALESCE(content, '') = ?)", AuditCategoryLogin, "login", "Logged in successfully via "+TemporaryLoginMethod)
+	}
 	if filter.UserId > 0 {
 		query = query.Where("user_id = ?", filter.UserId)
 	}
