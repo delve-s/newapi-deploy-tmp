@@ -7765,6 +7765,20 @@
     "This content type is not recorded.": "此内容类型不记录。",
     "The body could not be parsed safely and was omitted.": "请求体无法安全解析，已省略。",
     "The request body was unavailable for recording.": "无法取得请求体，未记录内容。",
-    "This body cannot be copied safely and was omitted.": "此请求体无法安全复制，已省略。"
+    "This body cannot be copied safely and was omitted.": "此请求体无法安全复制，已省略。",
+    "Temporary login": "临时登录",
+    "Manage temporary logins": "管理临时登录",
+    "Generate temporary password": "生成临时密码",
+    "Revoke temporary login": "撤销临时登录",
+    "Temporary password": "临时密码",
+    "Sign in with temporary password": "使用临时密码登录",
+    "Use the username and one-time password issued by an administrator.": "使用管理员签发的用户名和一次性临时密码登录。",
+    "Account: {{username}} (ID: {{id}})": "账号：{{username}}（ID：{{id}}）",
+    "Temporary login grants full user permissions, including spending balance and managing API keys. The original password and existing sessions stay unchanged.": "临时登录拥有该用户的完整权限，包括消费余额和管理 API Key。不会修改原密码或撤销已有登录。",
+    "The password expires in 5 minutes and works once. The session lasts at most 30 minutes. Closing this dialog does not revoke it. Use a separate browser profile to avoid switching your administrator session.": "临时密码 5 分钟内有效，仅能使用一次；登录会话最长 30 分钟。关闭弹窗不会撤销凭据。请使用独立浏览器配置文件，避免切换当前管理员会话。",
+    "Active session": "登录中",
+    "Created by": "签发管理员",
+    "Revoked": "已撤销",
+    "Invalid username or password": "用户名或密码不正确"
   }
 }

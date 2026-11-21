@@ -7765,6 +7765,20 @@
     "This content type is not recorded.": "Không ghi loại nội dung này.",
     "The body could not be parsed safely and was omitted.": "Không thể phân tích an toàn nên đã bỏ qua nội dung.",
     "The request body was unavailable for recording.": "Không lấy được nội dung yêu cầu để ghi.",
-    "This body cannot be copied safely and was omitted.": "Không thể sao chép an toàn nên đã bỏ qua nội dung."
+    "This body cannot be copied safely and was omitted.": "Không thể sao chép an toàn nên đã bỏ qua nội dung.",
+    "Temporary login": "Temporary login",
+    "Manage temporary logins": "Manage temporary logins",
+    "Generate temporary password": "Generate temporary password",
+    "Revoke temporary login": "Revoke temporary login",
+    "Temporary password": "Temporary password",
+    "Sign in with temporary password": "Sign in with temporary password",
+    "Use the username and one-time password issued by an administrator.": "Use the username and one-time password issued by an administrator.",
+    "Account: {{username}} (ID: {{id}})": "Account: {{username}} (ID: {{id}})",
+    "Temporary login grants full user permissions, including spending balance and managing API keys. The original password and existing sessions stay unchanged.": "Temporary login grants full user permissions, including spending balance and managing API keys. The original password and existing sessions stay unchanged.",
+    "The password expires in 5 minutes and works once. The session lasts at most 30 minutes. Closing this dialog does not revoke it. Use a separate browser profile to avoid switching your administrator session.": "The password expires in 5 minutes and works once. The session lasts at most 30 minutes. Closing this dialog does not revoke it. Use a separate browser profile to avoid switching your administrator session.",
+    "Active session": "Active session",
+    "Created by": "Created by",
+    "Revoked": "Revoked",
+    "Invalid username or password": "Invalid username or password"
   }
 }

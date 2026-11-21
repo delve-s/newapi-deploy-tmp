@@ -23,6 +23,7 @@ import { useStatus } from '@/hooks/use-status'
 
 import { AuthLayout } from '../auth-layout'
 import { TermsFooter } from '../components/terms-footer'
+import { TemporaryLoginForm } from './components/temporary-login-form'
 import { UserAuthForm } from './components/user-auth-form'
 
 export function SignIn() {
@@ -53,6 +54,7 @@ export function SignIn() {
         </div>
 
         <UserAuthForm redirectTo={redirect} />
+        <TemporaryLoginForm redirectTo={redirect} />
 
         <TermsFooter
           variant='sign-in'

@@ -39,6 +39,8 @@ export type SecurityProofScope =
   | 'account.password.set'
   | 'account.password.change'
   | 'account.delete'
+  | 'admin.user.temporary_login.create'
+  | 'admin.user.temporary_login.revoke'
   | 'admin.user.create'
   | 'admin.user.update'
   | 'admin.user.delete'
@@ -57,9 +59,14 @@ export type VerificationOperation =
       context: { provider: string; email?: string; code?: string }
     }
   | { scope: 'account.binding.unbind'; context: { provider_id: number } }
+  | {
+      scope: 'admin.user.temporary_login.revoke'
+      context: { user_id: number; grant_id: number }
+    }
   | { scope: 'admin.user.create'; context: { role: number } }
   | {
       scope:
+        | 'admin.user.temporary_login.create'
         | 'admin.user.update'
         | 'admin.user.delete'
         | 'admin.user.passkey.reset'

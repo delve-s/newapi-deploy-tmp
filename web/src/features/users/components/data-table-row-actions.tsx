@@ -50,6 +50,7 @@ import type { AdminUserManageAction } from '@/features/auth/secure-verification'
 import { UserSubscriptionsDialog } from '@/features/subscriptions/components/dialogs/user-subscriptions-dialog'
 import { handleServerError } from '@/lib/handle-server-error'
 import { AuthOperationError } from '@/lib/secure-verification'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { manageUser, resetUserPasskey, resetUserTwoFA } from '../api'
 import {
@@ -61,6 +62,7 @@ import {
 import { getUserActionMessage } from '../lib'
 import type { User } from '../types'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
+import { TemporaryLoginDialog } from './temporary-login-dialog'
 import { useUsers } from './users-provider'
 
 const MANAGE_ACTION_TITLES: Record<AdminUserManageAction, string> = {
@@ -76,6 +78,8 @@ interface DataTableRowActionsProps {
 
 export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const { t } = useTranslation()
+  const viewerIsRoot = useAuthStore((s) => s.auth.user?.role === USER_ROLE.ROOT)
+  const [temporaryOpen, setTemporaryOpen] = useState(false)
   const user = row.original
   const {
     setOpen,
@@ -214,6 +218,16 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         ariaLabel={t('Open menu')}
         contentClassName='w-48'
       >
+        {viewerIsRoot && !isAdmin && !isDisabled && (
+          <DropdownMenuItem onSelect={() => setTemporaryOpen(true)}>
+            {t('Temporary login')}
+          </DropdownMenuItem>
+        )}
+        {viewerIsRoot && (isAdmin || isDisabled) && !isRoot && (
+          <DropdownMenuItem onSelect={() => setTemporaryOpen(true)}>
+            {t('Manage temporary logins')}
+          </DropdownMenuItem>
+        )}
         {isDisabled ? (
           <DropdownMenuItem onClick={() => handleManage('enable')}>
             {t('Enable')}
@@ -341,6 +355,13 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         handleConfirm={handleResetTwoFA}
       />
 
+      {temporaryOpen && (
+        <TemporaryLoginDialog
+          user={user}
+          onClose={() => setTemporaryOpen(false)}
+          canIssue={!isAdmin && !isDisabled}
+        />
+      )}
       <UserBindingDialog
         open={bindingDialogOpen}
         onOpenChange={setBindingDialogOpen}

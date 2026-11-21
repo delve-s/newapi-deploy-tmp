@@ -50,13 +50,24 @@ func getUserVerificationState(tx *gorm.DB, userID int, forUpdate bool) (*UserVer
 // and session issuance, including the per-user session limits. validate runs
 // inside the transaction and may write through tx.
 func CreateUserSessionFromLoginFlow(token string, session *UserSession, validate func(*gorm.DB, *AuthFlow, *UserVerificationState) error) error {
+	return CreateUserSessionFromAuthFlow(token, AuthFlowPurposeLoginVerification, session, nil, validate)
+}
+
+// CreateUserSessionFromAuthFlow atomically consumes an authorization and issues
+// its session, preserving the shared account-state and session-limit checks.
+func CreateUserSessionFromAuthFlow(token, purpose string, session *UserSession, authorize func(*gorm.DB, *AuthFlow) error, validate func(*gorm.DB, *AuthFlow, *UserVerificationState) error) error {
 	if session == nil || validate == nil {
 		return ErrUserSessionInvalid
 	}
 	cacheDeadline := userSessionCacheDeadline()
 	_, err := ConsumeAuthFlowWithAction(token, AuthFlowMatch{
-		Purpose: AuthFlowPurposeLoginVerification, UserId: session.UserID,
+		Purpose: purpose, UserId: session.UserID,
 	}, func(tx *gorm.DB, flow *AuthFlow) error {
+		if authorize != nil {
+			if err := authorize(tx, flow); err != nil {
+				return err
+			}
+		}
 		state, err := getUserVerificationState(tx, session.UserID, true)
 		if err != nil {
 			return err

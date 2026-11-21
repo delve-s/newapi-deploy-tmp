@@ -267,3 +267,48 @@ export async function adminUnbindCustomOAuth(
   )
   return res.data
 }
+
+export interface TemporaryLoginGrant {
+  id: number
+  password?: string
+  created_by: number
+  created_at: number
+  expires_at: number
+  used_at?: number
+  revoked_at?: number
+  session_expires_at?: number
+  session_active: boolean
+}
+
+export async function listTemporaryLogins(
+  userID: number
+): Promise<TemporaryLoginGrant[]> {
+  const res = await api.get(`/api/user/${userID}/temporary-login`)
+  requireServerSuccess(res.data)
+  return res.data.data
+}
+
+export async function createTemporaryLogin(
+  userID: number,
+  proof: string
+): Promise<TemporaryLoginGrant> {
+  const res = await api.post(
+    `/api/user/${userID}/temporary-login`,
+    undefined,
+    securityProofConfig(proof)
+  )
+  requireServerSuccess(res.data)
+  return res.data.data
+}
+
+export async function revokeTemporaryLogin(
+  userID: number,
+  grantID: number,
+  proof: string
+): Promise<void> {
+  const res = await api.delete(
+    `/api/user/${userID}/temporary-login/${grantID}`,
+    securityProofConfig(proof)
+  )
+  requireServerSuccess(res.data)
+}

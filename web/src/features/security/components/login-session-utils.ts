@@ -47,6 +47,8 @@ export function sessionDevice(
 export function loginMethodLabel(method: string, t: TFunction): string {
   const normalized = method.trim().toLowerCase()
   switch (normalized) {
+    case 'temporary_password':
+      return t('Temporary login')
     case 'password':
       return t('Password')
     case '2fa':

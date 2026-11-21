@@ -1,0 +1,77 @@
+name: Temporary login security matrix
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/authentication-matrix.yml'
+      - 'controller/temporary_login*'
+      - 'controller/security_enrollment_test.go'
+      - 'model/auth_flow.go'
+      - 'model/login_verification.go'
+      - 'model/temporary_login.go'
+      - 'service/auth_session.go'
+      - 'service/temporary_login.go'
+      - 'service/security_verification.go'
+      - 'router/api-router.go'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-login-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  authentication:
+    name: Authentication (${{ matrix.database }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, mysql57, mysql80, postgres]
+    services:
+      mysql:
+        image: ${{ matrix.database == 'mysql57' && 'mysql:5.7.44' || 'mysql:8.0.44' }}
+        env:
+          MYSQL_ROOT_PASSWORD: isolated-ci-only
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: newapi_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pisolated-ci-only"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: newapi_test
+          POSTGRES_PASSWORD: isolated-ci-only
+          POSTGRES_DB: newapi_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U newapi_test"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      GOWORK: 'off'
+      TEST_SECURITY_DIALECT: ${{ startsWith(matrix.database, 'mysql') && 'mysql' || matrix.database }}
+      TEST_MYSQL_DSN: 'root:isolated-ci-only@tcp(127.0.0.1:3306)/newapi_test?parseTime=true&charset=utf8mb4'
+      TEST_POSTGRES_DSN: 'postgres://newapi_test:isolated-ci-only@127.0.0.1:5432/newapi_test?sslmode=disable'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            relaykit/go.sum
+            tokenkit/go.sum
+      - name: Authentication and session regressions on an isolated database
+        run: |
+          mkdir -p web/dist
+          touch web/dist/index.html
+          go test ./controller -run 'Test(TemporaryLogin|AdminUserVerificationPolicy|SecurityEnrollment|SecurityAccount)' -count=1 -timeout=300s -v
+      - name: Check common authentication session behavior
+        run: go test ./model ./service ./middleware -run 'Test(AuthFlow|UserSession|LoginSession|LoginVerification|SecurityVerification|SessionCookieOrigin)' -count=1 -timeout=240s

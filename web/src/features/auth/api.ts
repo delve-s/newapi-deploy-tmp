@@ -51,7 +51,10 @@ import type {
 // ----------------------------------------------------------------------------
 
 // User login with username and password
-export async function login(payload: LoginPayload): Promise<LoginResponse> {
+export async function login(
+  payload: LoginPayload,
+  temporary = false
+): Promise<LoginResponse> {
   const turnstile = payload.turnstile ?? ''
   try {
     let passwordFields:
@@ -67,12 +70,17 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
       passwordFields = { password: payload.password }
     }
     const res = await api.post<LoginResponse>(
-      `/api/user/login?turnstile=${turnstile}`,
+      temporary
+        ? '/api/user/login/temporary'
+        : `/api/user/login?turnstile=${turnstile}`,
       {
         username: payload.username,
         ...passwordFields,
       },
-      { skipAuthRefresh: true }
+      {
+        skipAuthRefresh: true,
+        ...(temporary ? { singleUseAuthorization: true } : {}),
+      }
     )
     if (payload.passwordEncryptionEnabled && !res.data?.success) {
       clearPasswordEncryptionCache()

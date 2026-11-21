@@ -1,0 +1,307 @@
+package controller
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+func issueTemporaryLoginForTest(t *testing.T, identity service.AuthIdentity, target *model.User) service.TemporaryLoginGrant {
+	t.Helper()
+	operation := service.VerificationOperation{Scope: service.VerificationScopeTemporaryLoginCreate, Context: []byte(fmt.Sprintf(`{"user_id":%d}`, target.Id))}
+	proof := issueSecurityEnrollmentProof(t, identity, operation, service.VerificationMethodPassword)
+	response := adminUserRequest(http.MethodPost, "/api/user/:id/temporary-login", "", proof, identity, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, AdminCreateTemporaryLogin)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var result struct {
+		Success bool                        `json:"success"`
+		Data    service.TemporaryLoginGrant `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+	require.True(t, result.Success, response.Body.String())
+	require.NotEmpty(t, result.Data.Password)
+	return result.Data
+}
+
+func exchangeTemporaryLoginForTest(t *testing.T, username, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	response := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(response)
+	body, err := common.Marshal(map[string]string{"username": username, "password": password})
+	require.NoError(t, err)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/login/temporary", strings.NewReader(string(body)))
+	c.Request.Header.Set("Content-Type", "application/json")
+	TemporaryLogin(c)
+	return response
+}
+
+func TestTemporaryLoginPreservesAccountAndIssuesFullTargetSession(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	existing, err := service.CreateLoginSession(target.Id, "password", "127.0.0.1", "existing-user")
+	require.NoError(t, err)
+	originalIdentity, err := service.ParseAccessToken(existing.AccessToken)
+	require.NoError(t, err)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	require.InDelta(t, time.Now().Add(5*time.Minute).Unix(), grant.ExpiresAt, 3)
+	var flow model.AuthFlow
+	require.NoError(t, model.DB.First(&flow, grant.ID).Error)
+	require.NotContains(t, flow.TokenHash, grant.Password)
+	require.NotContains(t, flow.Payload, grant.Password)
+	// Delegation does not disable target MFA; the grant carries administrator authorization.
+	require.NoError(t, model.DB.Create(&model.TwoFA{UserId: target.Id, Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true}).Error)
+	response := exchangeTemporaryLoginForTest(t, target.Username, grant.Password)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var result struct {
+		Success bool `json:"success"`
+		Data    struct {
+			service.AuthBundle
+			User struct {
+				model.User
+				HasPassword bool `json:"has_password"`
+			} `json:"user"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+	require.True(t, result.Success, response.Body.String())
+	require.Equal(t, target.Id, result.Data.User.Id)
+	require.Equal(t, target.Role, result.Data.User.Role)
+	require.True(t, result.Data.User.HasPassword, "temporary login must preserve the normal account-security profile")
+	require.Equal(t, "temporary_password", result.Data.Session.LoginMethod)
+	require.InDelta(t, time.Now().Add(30*time.Minute).Unix(), result.Data.Session.ExpiresAt, 3)
+	identity, err := service.ParseAccessToken(result.Data.AccessToken)
+	require.NoError(t, err)
+	_, user, err := service.ValidateLoginSession(identity)
+	require.NoError(t, err)
+	require.Equal(t, target.Id, user.Id)
+	stored, err := model.GetUserById(target.Id, true)
+	require.NoError(t, err)
+	require.Equal(t, target.Password, stored.Password)
+	require.Equal(t, target.AuthVersion, stored.AuthVersion)
+	_, _, err = service.ValidateLoginSession(originalIdentity)
+	require.NoError(t, err)
+	var refresh string
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == service.RefreshCookieName {
+			refresh = cookie.Value
+		}
+	}
+	require.NotEmpty(t, refresh)
+	next, _, err := service.RefreshLoginSession(refresh, identity.SessionID, "127.0.0.1", "test")
+	require.NoError(t, err)
+	require.Equal(t, result.Data.Session.ExpiresAt, next.Session.ExpiresAt)
+	replay := exchangeTemporaryLoginForTest(t, target.Username, grant.Password)
+	require.Equal(t, http.StatusUnauthorized, replay.Code)
+	var auditCount int64
+	require.NoError(t, model.LOG_DB.Model(&model.AuditLog{}).Where("action = ?", "user.temporary_login.used").Count(&auditCount).Error)
+	require.EqualValues(t, 1, auditCount)
+}
+
+func TestTemporaryLoginRejectsInvalidAuthorizationAndChangedAccounts(t *testing.T) {
+	for _, scenario := range []string{"expired", "wrong_user", "disabled_target", "promoted_target", "changed_password", "revoked_issuer", "demoted_issuer"} {
+		t.Run(scenario, func(t *testing.T) {
+			operator, actor, target := setupAdminUserTest(t)
+			grant := issueTemporaryLoginForTest(t, actor, target)
+			username := target.Username
+			switch scenario {
+			case "expired":
+				require.NoError(t, model.DB.Model(&model.AuthFlow{}).Where("id = ?", grant.ID).Update("expires_at", time.Now().Add(-time.Second)).Error)
+			case "wrong_user":
+				username = "another-user"
+			case "disabled_target":
+				require.NoError(t, model.DB.Model(target).Update("status", common.UserStatusDisabled).Error)
+			case "promoted_target":
+				require.NoError(t, model.DB.Model(target).Update("role", common.RoleAdminUser).Error)
+			case "changed_password":
+				require.NoError(t, model.DB.Model(target).Update("auth_version", target.AuthVersion+1).Error)
+			case "revoked_issuer":
+				_, err := model.RevokeUserSession(operator.Id, actor.SessionID, "test")
+				require.NoError(t, err)
+			case "demoted_issuer":
+				require.NoError(t, model.DB.Model(operator).Update("role", common.RoleCommonUser).Error)
+			}
+			response := exchangeTemporaryLoginForTest(t, username, grant.Password)
+			require.Equal(t, http.StatusUnauthorized, response.Code, response.Body.String())
+			require.NotContains(t, response.Body.String(), grant.Password)
+			var count int64
+			require.NoError(t, model.DB.Model(&model.UserSession{}).Where("user_id = ?", target.Id).Count(&count).Error)
+			require.Zero(t, count)
+		})
+	}
+}
+
+func TestTemporaryLoginRequiresRootAndProof(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	for _, role := range []int{common.RoleCommonUser, common.RoleAdminUser, common.RoleRootUser} {
+		response := adminUserRequest(http.MethodPost, "/api/user/:id/temporary-login", "", "", actor, role, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, AdminCreateTemporaryLogin)
+		require.False(t, strings.Contains(response.Body.String(), `"success":true`), response.Body.String())
+	}
+	var count int64
+	require.NoError(t, model.DB.Model(&model.AuthFlow{}).Where("purpose = ?", model.AuthFlowPurposeTemporaryLogin).Count(&count).Error)
+	require.Zero(t, count)
+}
+
+func TestTemporaryLoginRevocationBeforeAndAfterUse(t *testing.T) {
+	for _, used := range []bool{false, true} {
+		t.Run(fmt.Sprint(used), func(t *testing.T) {
+			_, actor, target := setupAdminUserTest(t)
+			existing, err := service.CreateLoginSession(target.Id, "password", "127.0.0.1", "existing")
+			require.NoError(t, err)
+			existingIdentity, err := service.ParseAccessToken(existing.AccessToken)
+			require.NoError(t, err)
+			grant := issueTemporaryLoginForTest(t, actor, target)
+			var temporaryIdentity service.AuthIdentity
+			if used {
+				bundle, _, _, _, err := service.RedeemTemporaryLogin(target.Username, grant.Password, "127.0.0.1", "test")
+				require.NoError(t, err)
+				temporaryIdentity, err = service.ParseAccessToken(bundle.AccessToken)
+				require.NoError(t, err)
+			}
+			for range 2 {
+				operation := service.VerificationOperation{Scope: service.VerificationScopeTemporaryLoginRevoke, Context: []byte(fmt.Sprintf(`{"user_id":%d,"grant_id":%d}`, target.Id, grant.ID))}
+				proof := issueSecurityEnrollmentProof(t, actor, operation, service.VerificationMethodPassword)
+				response := adminUserRequest(http.MethodDelete, "/api/user/:id/temporary-login/:grant_id", "", proof, actor, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}, {Key: "grant_id", Value: fmt.Sprint(grant.ID)}}, AdminRevokeTemporaryLogin)
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				require.Contains(t, response.Body.String(), `"success":true`)
+			}
+			require.Equal(t, http.StatusUnauthorized, exchangeTemporaryLoginForTest(t, target.Username, grant.Password).Code)
+			if used {
+				_, _, err := service.ValidateLoginSession(temporaryIdentity)
+				require.Error(t, err)
+			}
+			_, _, err = service.ValidateLoginSession(existingIdentity)
+			require.NoError(t, err)
+			response := adminUserRequest(http.MethodGet, "/api/user/:id/temporary-login", "", "", actor, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, AdminListTemporaryLogins)
+			require.Equal(t, http.StatusOK, response.Code)
+			require.NotContains(t, response.Body.String(), grant.Password)
+			require.NotContains(t, response.Body.String(), "token_hash")
+		})
+	}
+}
+
+func TestTemporaryLoginSessionLimitRollsBackGrantConsumption(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	previous := common.UserSessionActiveLimit
+	common.UserSessionActiveLimit = 0
+	t.Cleanup(func() { common.UserSessionActiveLimit = previous })
+	_, _, _, _, err := service.RedeemTemporaryLogin(target.Username, grant.Password, "127.0.0.1", "test")
+	require.ErrorIs(t, err, model.ErrUserSessionLimit)
+	var flow model.AuthFlow
+	require.NoError(t, model.DB.First(&flow, grant.ID).Error)
+	require.Nil(t, flow.ConsumedAt)
+	common.UserSessionActiveLimit = previous
+	_, _, _, _, err = service.RedeemTemporaryLogin(target.Username, grant.Password, "127.0.0.1", "test")
+	require.NoError(t, err)
+}
+
+func TestTemporaryLoginConcurrentRedemptionHasOneWinner(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	var wg sync.WaitGroup
+	results := make(chan error, 4)
+	start := make(chan struct{})
+	for range 4 {
+		wg.Go(func() {
+			<-start
+			_, _, _, _, err := service.RedeemTemporaryLogin(target.Username, grant.Password, "127.0.0.1", "test")
+			results <- err
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	winners := 0
+	for err := range results {
+		if err == nil {
+			winners++
+		}
+	}
+	require.Equal(t, 1, winners)
+	var count int64
+	require.NoError(t, model.DB.Model(&model.UserSession{}).Where("user_id = ?", target.Id).Count(&count).Error)
+	require.EqualValues(t, 1, count)
+}
+
+func TestTemporaryLoginProofCannotCrossTargetOrReplay(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	operation := service.VerificationOperation{Scope: service.VerificationScopeTemporaryLoginCreate, Context: []byte(fmt.Sprintf(`{"user_id":%d}`, target.Id))}
+	proof := issueSecurityEnrollmentProof(t, actor, operation, service.VerificationMethodPassword)
+	wrong := adminUserRequest(http.MethodPost, "/api/user/:id/temporary-login", "", proof, actor, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id + 1)}}, AdminCreateTemporaryLogin)
+	require.NotContains(t, wrong.Body.String(), `"success":true`)
+	good := adminUserRequest(http.MethodPost, "/api/user/:id/temporary-login", "", proof, actor, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, AdminCreateTemporaryLogin)
+	require.Contains(t, good.Body.String(), `"success":true`)
+	replay := adminUserRequest(http.MethodPost, "/api/user/:id/temporary-login", "", proof, actor, common.RoleRootUser, gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, AdminCreateTemporaryLogin)
+	require.NotContains(t, replay.Body.String(), `"success":true`)
+}
+
+func TestTemporaryLoginEncryptedTransportAndAbsoluteExpiry(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	keyID, publicPEM := common.PasswordEncryptionPublicKey()
+	if keyID == "" {
+		privatePEM, err := common.GeneratePasswordEncryptionPrivateKey()
+		require.NoError(t, err)
+		require.NoError(t, common.LoadPasswordEncryptionPrivateKey(privatePEM))
+		keyID, publicPEM = common.PasswordEncryptionPublicKey()
+	}
+	block, _ := pem.Decode([]byte(publicPEM))
+	require.NotNil(t, block)
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	require.NoError(t, err)
+	publicKey, ok := parsed.(*rsa.PublicKey)
+	require.True(t, ok)
+	ciphertext, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, publicKey, []byte(grant.Password), nil)
+	require.NoError(t, err)
+	common.PasswordLoginEncryptionEnabled = true
+	require.Equal(t, http.StatusUnauthorized, exchangeTemporaryLoginForTest(t, target.Username, grant.Password).Code, "plaintext is forbidden when encryption is enabled")
+	body, err := common.Marshal(LoginRequest{Username: target.Username, PasswordEncrypted: base64.StdEncoding.EncodeToString(ciphertext), EncryptionKeyID: keyID})
+	require.NoError(t, err)
+	response := securityEnrollmentRequest(http.MethodPost, "/api/user/login/temporary", string(body), "", service.AuthIdentity{}, TemporaryLogin)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var result struct {
+		Success bool               `json:"success"`
+		Data    service.AuthBundle `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+	require.True(t, result.Success)
+	identity, err := service.ParseAccessToken(result.Data.AccessToken)
+	require.NoError(t, err)
+	require.NoError(t, model.DB.Model(&model.UserSession{}).Where("sid = ?", identity.SessionID).Update("expires_at", time.Now().Add(-time.Second).Unix()).Error)
+	_, _, err = service.ValidateLoginSession(identity)
+	require.Error(t, err)
+	var refresh string
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == service.RefreshCookieName {
+			refresh = cookie.Value
+		}
+	}
+	require.NotEmpty(t, refresh)
+	_, _, err = service.RefreshLoginSession(refresh, identity.SessionID, "127.0.0.1", "test")
+	require.Error(t, err)
+}
+
+func TestTemporaryLoginCannotAuthenticateSensitiveOperations(t *testing.T) {
+	_, actor, target := setupAdminUserTest(t)
+	grant := issueTemporaryLoginForTest(t, actor, target)
+	bundle, _, _, _, err := service.RedeemTemporaryLogin(target.Username, grant.Password, "127.0.0.1", "test")
+	require.NoError(t, err)
+	identity, err := service.ParseAccessToken(bundle.AccessToken)
+	require.NoError(t, err)
+	_, err = service.VerifySecurityInput(identity, service.VerificationInput{Scope: service.VerificationScopePasswordChange, Method: service.VerificationMethodPassword, Password: grant.Password})
+	require.Error(t, err, "temporary credentials are never accepted as an account password or security proof")
+}

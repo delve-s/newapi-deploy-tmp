@@ -93,6 +93,9 @@ func setupSecurityEnrollmentTest(t *testing.T) (*model.User, service.AuthIdentit
 	common.SessionSecret = "security-enrollment-test-secret"
 	*system_setting.GetPasskeySettings() = system_setting.PasskeySettings{Enabled: true, RPID: "example.com", Origins: "https://example.com", RPDisplayName: "new-api"}
 	t.Cleanup(func() {
+		if logConnection, err := logDB.DB(); err == nil {
+			_ = logConnection.Close()
+		}
 		model.DB, model.LOG_DB = previousDB, previousLogDB
 		common.SetDatabaseTypes(previousMain, previousLog)
 		common.RedisEnabled, common.SessionSecret = previousRedis, previousSecret

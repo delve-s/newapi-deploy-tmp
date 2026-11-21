@@ -133,6 +133,9 @@ func recordLoginAudit(user *model.User, c *gin.Context) {
 		LoginMethod: method,
 		UserAgent:   c.Request.UserAgent(),
 	}
+	if actorID := c.GetInt("temporary_login_admin_id"); actorID > 0 {
+		extra.AdminInfo = &model.AuditAdminInfo{AdminID: actorID, AdminRole: common.RoleRootUser, AuthMethod: "administrator_delegation"}
+	}
 	content := fmt.Sprintf("Logged in successfully via %s", method)
 	params := map[string]any{
 		"method": method,

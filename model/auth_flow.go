@@ -18,6 +18,7 @@ const (
 	AuthFlowPurposeOAuth             = "oauth"
 	AuthFlowPurposeTwoFALogin        = "2fa_login"
 	AuthFlowPurposeLoginVerification = "login_verification"
+	AuthFlowPurposeTemporaryLogin    = "admin_temporary_login"
 	AuthFlowPurposeLoginPasskey      = "login_passkey"
 	AuthFlowPurposePasskeyLogin      = "passkey_login"
 	AuthFlowPurposePasskeyRegister   = "passkey_register"

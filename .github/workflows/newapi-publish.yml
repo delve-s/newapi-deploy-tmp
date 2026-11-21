@@ -54,6 +54,9 @@ jobs:
         run: |
           go test ./pkg/requestrecord ./service ./middleware ./controller ./relay ./relay/channel ./router -count=1 -timeout 180s
           go test -race ./pkg/requestrecord ./service -run 'Test(VideoRequestRecord|Snapshot|MultipartSnapshot|StorePrivate|StoreHonors|Writer)' -count=1 -timeout 180s
+      - name: Verify temporary user login security
+        run: go test ./controller ./model ./service ./middleware -run 'Test(TemporaryLogin|AdminUserVerificationPolicy|AuthFlow|UserSession|LoginSession|SessionCookieOrigin)' -count=1 -timeout 240s
+
       - name: Prepare version
         id: version
         run: |

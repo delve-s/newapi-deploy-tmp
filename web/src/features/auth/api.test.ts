@@ -23,7 +23,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { api, type RefreshOutcome } from '@/lib/api'
 import type { AuthBundle } from '@/stores/auth-store'
 
-import { executeLogout } from './api'
+import { executeLogout, login } from './api'
 import { useOAuthLogin } from './hooks/use-oauth-login'
 import { consumeOAuthLoginRedirect } from './lib/oauth-callback-mode'
 
@@ -178,4 +178,16 @@ describe('logout coordination', () => {
       })
     ).rejects.toBe(originalError)
   })
+})
+
+test('temporary login uses its dedicated single-use transport', async () => {
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true, data: bundle } })
+  await login({ username: 'test-user', password: 'one-time-test-code' }, true)
+  expect(post).toHaveBeenCalledWith(
+    '/api/user/login/temporary',
+    { username: 'test-user', password: 'one-time-test-code' },
+    { skipAuthRefresh: true, singleUseAuthorization: true }
+  )
 })
