@@ -19,14 +19,14 @@
 
 - Add model/service/controller temporary-login files; reuse `ConsumeAuthFlowWithAction`, session cache publishing and session limits.
 - Add strict creation/revocation proof scopes in `service/security_verification.go`.
-- Add anonymous exchange and root-only management routes in `router/api-router.go` with origin guard, body limits, rate limits and no-store.
+- Redeem through the existing password login endpoint and add root-only management routes. Preserve origin guard for delegation, body limits, rate limits, password encryption and no-store.
 - Store no plaintext secrets. Grant TTL=5m, session TTL=30m. Persist issuer, target auth version and session reference; recheck issuer/target at redemption. Revoke only the grant and its own session. Audit issue/use/revoke without credentials.
 - No schema changes. Never bump target AuthVersion, reset password or evict another session to make room.
 
 ### 3. Frontend
 
 - Add root-only ordinary-user menu entry and modal: identify target, explain full permissions, issue/copy password, list/revoke grants.
-- Add a distinct temporary-login option on sign-in, reuse successful login handling and encrypted password transport when enabled. Do not put credentials in URLs or persistent client storage.
+- Keep the public sign-in page unchanged: enter the target username and temporary password in its existing form. No public temporary-login button or separate exchange endpoint. Preserve successful login handling, CAPTCHA and encrypted password transport. Do not put credentials in URLs or persistent client storage.
 - Translate new strings in all seven locales and label temporary sessions.
 - Add focused UI/API tests, run targeted Vitest, typecheck and production build.
 

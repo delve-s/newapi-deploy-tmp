@@ -94,42 +94,30 @@ func AdminRevokeTemporaryLogin(c *gin.Context) {
 	common.ApiSuccess(c, nil)
 }
 
-func TemporaryLogin(c *gin.Context) {
-	setAuthNoStore(c)
-	var request LoginRequest
-	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
-		writeAccountStatusError(c, http.StatusBadRequest, "Invalid parameters")
-		return
+// loginWithTemporaryPassword runs only after the ordinary credential check fails.
+// On failure the caller emits the same response as any incorrect password.
+func loginWithTemporaryPassword(c *gin.Context, username, password string) bool {
+	if len(password) != 43 || strings.TrimSpace(username) == "" || len(username) > 254 {
+		return false
 	}
-	password := request.Password
-	if common.PasswordLoginEncryptionEnabled {
-		if request.PasswordEncrypted == "" || request.EncryptionKeyID == "" {
-			writeAccountStatusError(c, http.StatusUnauthorized, "Invalid username or password")
-			return
-		}
-		var err error
-		password, err = common.DecryptPassword(request.PasswordEncrypted, request.EncryptionKeyID)
-		if err != nil {
-			writeAccountStatusError(c, http.StatusUnauthorized, "Invalid username or password")
-			return
-		}
+	// Keep the delegation origin policy without changing ordinary password clients.
+	middleware.SessionCookieOriginGuard()(c)
+	if c.IsAborted() {
+		return true
 	}
-	if len(password) != 43 || strings.TrimSpace(request.Username) == "" || len(request.Username) > 254 {
-		writeAccountStatusError(c, http.StatusUnauthorized, "Invalid username or password")
-		return
-	}
-	bundle, user, payload, grantID, err := service.RedeemTemporaryLogin(request.Username, password, c.ClientIP(), c.Request.UserAgent())
+	bundle, user, payload, grantID, err := service.RedeemTemporaryLogin(username, password, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
 		// No credential, database detail, account status or issuer detail in public errors.
 		if !errors.Is(err, model.ErrAuthFlowInvalid) && !errors.Is(err, model.ErrAuthFlowExpired) && !errors.Is(err, model.ErrAuthFlowConsumed) && !errors.Is(err, model.ErrUserSessionInactive) && !errors.Is(err, gorm.ErrRecordNotFound) {
 			logger.LogError(c, common.LogText("temporary login failed: %v", err))
 		}
-		writeAccountStatusError(c, http.StatusUnauthorized, "Invalid username or password")
-		return
+		return false
 	}
+	setAuthNoStore(c)
 	c.Set("temporary_login_admin_id", payload.Authorization.UserID)
 	recordTemporaryLoginAudit(c, payload.Authorization.UserID, user.Id, grantID, "user.temporary_login.used")
 	writeLoginResponse(c, user, bundle)
+	return true
 }
 
 func recordTemporaryLoginAudit(c *gin.Context, actorID, targetID int, grantID int64, action string) {

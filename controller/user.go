@@ -84,6 +84,11 @@ func Login(c *gin.Context) {
 	}
 	err = user.ValidateAndFill()
 	if err != nil {
+		// Administrator-issued credentials share the existing form and transport.
+		// A real password always retains its normal verification/MFA policy.
+		if errors.Is(err, model.ErrInvalidCredentials) && loginWithTemporaryPassword(c, username, password) {
+			return
+		}
 		switch {
 		case errors.Is(err, model.ErrDatabase):
 			common.SysLog(common.LogText("Login database error for user %s: %v", username, err))

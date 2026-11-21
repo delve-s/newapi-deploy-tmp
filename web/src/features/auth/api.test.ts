@@ -180,13 +180,17 @@ describe('logout coordination', () => {
   })
 })
 
-test('temporary login uses its dedicated single-use transport', async () => {
+test('password login uses the existing endpoint without replaying one-time credentials', async () => {
   const post = vi
     .spyOn(api, 'post')
     .mockResolvedValue({ data: { success: true, data: bundle } })
-  await login({ username: 'test-user', password: 'one-time-test-code' }, true)
+  await login({
+    username: 'test-user',
+    password: 'one-time-test-code',
+    turnstile: 'captcha-proof',
+  })
   expect(post).toHaveBeenCalledWith(
-    '/api/user/login/temporary',
+    '/api/user/login?turnstile=captcha-proof',
     { username: 'test-user', password: 'one-time-test-code' },
     { skipAuthRefresh: true, singleUseAuthorization: true }
   )
