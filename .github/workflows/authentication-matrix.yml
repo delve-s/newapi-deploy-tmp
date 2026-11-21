@@ -14,6 +14,9 @@ on:
       - 'service/temporary_login.go'
       - 'service/security_verification.go'
       - 'router/api-router.go'
+      - 'router/access_token_scope_test.go'
+      - 'middleware/access_token_routes.go'
+      - 'service/access_token_scope.go'
 
 permissions:
   contents: read
@@ -75,3 +78,5 @@ jobs:
           go test ./controller -run 'Test(TemporaryLogin|AdminUserVerificationPolicy|SecurityEnrollment|SecurityAccount)' -count=1 -timeout=300s -v
       - name: Check common authentication session behavior
         run: go test ./model ./service ./middleware -run 'Test(AuthFlow|UserSession|LoginSession|LoginVerification|SecurityVerification|SessionCookieOrigin)' -count=1 -timeout=240s
+      - name: Check dashboard route and personal access token boundaries
+        run: go test ./router -run 'TestAccessToken' -count=1 -timeout=180s
