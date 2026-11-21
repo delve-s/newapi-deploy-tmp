@@ -26,6 +26,7 @@ import {
 
 const defaultSiteSettings: SiteSettings = {
   Notice: '',
+  SiteNoticeBanner: '',
   SystemName: 'New API',
   Logo: '',
   Footer: '',

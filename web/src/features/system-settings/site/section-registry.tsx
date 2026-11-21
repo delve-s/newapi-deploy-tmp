@@ -24,6 +24,7 @@ import {
   serializeSidebarModulesAdmin,
 } from '../maintenance/config'
 import { HeaderNavigationSection } from '../maintenance/header-navigation-section'
+import { NoticeBannerSection } from '../maintenance/notice-banner-section'
 import { NoticeSection } from '../maintenance/notice-section'
 import { SidebarModulesSection } from '../maintenance/sidebar-modules-section'
 import type { SiteSettings } from '../types'
@@ -59,6 +60,13 @@ const SITE_SECTIONS = [
     titleKey: 'System Notice',
     build: (settings: SiteSettings) => (
       <NoticeSection defaultValue={settings.Notice ?? ''} />
+    ),
+  },
+  {
+    id: 'notice-banner',
+    titleKey: 'Top notice banner',
+    build: (settings: SiteSettings) => (
+      <NoticeBannerSection savedValue={settings.SiteNoticeBanner ?? ''} />
     ),
   },
   {

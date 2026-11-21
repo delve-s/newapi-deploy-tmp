@@ -75,10 +75,19 @@ export async function getStatus() {
   return requireServerSuccess(res.data)?.data as Record<string, unknown>
 }
 
+export type SiteNoticeBanner = {
+  text: string
+  show_details: boolean
+  button_text: string
+  dialog_title: string
+  dialog_body: string
+}
+
 export async function getNotice(): Promise<{
   success: boolean
   message?: string
   data?: string
+  banner?: SiteNoticeBanner
 }> {
   // Drop the client's global `Cache-Control: no-store` for this public,
   // non-user-specific payload. `no-store` forbids the browser from keeping a
