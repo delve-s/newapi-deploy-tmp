@@ -2958,7 +2958,7 @@
     "footer.columns.related.links.oneApi": "1つのAPI",
     "footer.columns.related.title": "関連プロジェクト",
     "footer.defaultCopyright": "すべての権利を留保します。",
-    "footer.new\u0061pi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
+    "footer.newapi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
     "For a stronger password": "より強いパスワードにするには",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "高度なカスタムチャネルでは、プロトコル変換を行わない /v1/responses ルートにのみ適用されます。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "2025 年 5 月 10 日以降に追加されたチャネルの場合、デプロイ時にモデル名から「.」を削除する必要はありません",
@@ -7750,6 +7750,21 @@
     "Zhipu V4": "Zhipu V 4",
     "Zoom": "ズーム",
     "By clicking sign in, you agree to our": "サインインをクリックすると、以下に同意したことになります：",
-    "By creating an account, you agree to our": "アカウントを作成すると、以下に同意したことになります："
+    "By creating an account, you agree to our": "アカウントを作成すると、以下に同意したことになります：",
+    "View video request bodies": "動画リクエスト本文を表示",
+    "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "最高管理者のみ。認証情報とURLクエリはマスクされ、ファイル本体は保存されません。",
+    "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "動画リクエスト記録はありません。記録開始前、期限切れ、または容量制限による削除の可能性があります。",
+    "Recorded at": "記録日時",
+    "Client request body": "クライアントの元のリクエスト本文",
+    "Outbound request · Attempt {{attempt}} · Channel #{{channel}}": "送信リクエスト · 試行 {{attempt}} · チャネル #{{channel}}",
+    "No outbound video request was recorded.": "動画の送信リクエストは記録されていません。",
+    "Only the first eight outbound attempts are retained.": "最初の8回の送信試行のみ保存されます。",
+    "Failed to read video request record": "動画リクエスト記録の読み取りに失敗しました",
+    "The request body was empty.": "リクエスト本文は空でした。",
+    "The body exceeded the recording size limit and was omitted.": "記録サイズの上限を超えたため本文を省略しました。",
+    "This content type is not recorded.": "このコンテンツタイプは記録されません。",
+    "The body could not be parsed safely and was omitted.": "安全に解析できなかったため本文を省略しました。",
+    "The request body was unavailable for recording.": "記録用のリクエスト本文を取得できませんでした。",
+    "This body cannot be copied safely and was omitted.": "安全にコピーできないため本文を省略しました。"
   }
 }

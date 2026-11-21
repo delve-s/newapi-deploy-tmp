@@ -69,6 +69,7 @@ export interface PricingSidebarProps {
   vendors: PricingVendor[]
   groups: string[]
   groupRatios?: Record<string, number>
+  groupDescriptions?: Record<string, string>
   tags: string[]
   models: PricingModel[]
   hasActiveFilters: boolean
@@ -200,11 +201,14 @@ export const PricingSidebar = memo(function PricingSidebar(
       value: FILTER_ALL,
       label: t('All Groups'),
     },
-    ...props.groups.map((group) => ({
-      value: group,
-      label: group,
-      suffix: formatGroupRatio(props.groupRatios?.[group]),
-    })),
+    ...props.groups.map((group) => {
+      const description = props.groupDescriptions?.[group]?.trim()
+      return {
+        value: group,
+        label: description ? `${group}（${description}）` : group,
+        suffix: formatGroupRatio(props.groupRatios?.[group]),
+      }
+    }),
   ]
 
   const quotaOptions: FilterOption[] = [

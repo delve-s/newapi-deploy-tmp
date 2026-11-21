@@ -62,6 +62,51 @@ function toolbarProps(): PricingToolbarProps {
 }
 
 describe('pricing controls', () => {
+  it('shows the configured group description while selecting the original group ID', async () => {
+    const props = toolbarProps()
+    const user = userEvent.setup()
+    render(
+      <PricingSidebar
+        {...props}
+        groups={['video_value', 'video_stable', 'default']}
+        groupDescriptions={{
+          video_value: '视频（特惠）',
+          video_stable: '视频（稳定）',
+          default: ' ',
+        }}
+      />
+    )
+    const stable = screen.getByRole('button', {
+      name: 'video_stable（视频（稳定））',
+    })
+    expect(stable).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'video_value（视频（特惠））' })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: /^default\s*x1$/ })).toBeVisible()
+    await user.click(stable)
+    expect(props.onGroupChange).toHaveBeenCalledWith('video_stable')
+  })
+
+  it('preserves an undescribed group label without appending parentheses', () => {
+    render(<PricingSidebar {...toolbarProps()} groupDescriptions={{}} />)
+    expect(screen.getByRole('button', { name: /^premium\s*x3$/ })).toBeVisible()
+  })
+
+  it('shows group descriptions in the mobile filter and submits the original ID', async () => {
+    const props = toolbarProps()
+    const user = userEvent.setup()
+    render(
+      <PricingToolbar {...props} groupDescriptions={{ premium: '视频稳定' }} />
+    )
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Filter' })
+    await user.click(
+      within(dialog).getByRole('button', { name: /^premium（视频稳定）\s*x3$/ })
+    )
+    expect(props.onGroupChange).toHaveBeenCalledWith('premium')
+  })
+
   it.each<{
     name: string
     pricing: Partial<PricingModel>

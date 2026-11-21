@@ -33,6 +33,38 @@ import type {
   UserInfo,
 } from './types'
 
+export interface VideoRequestSnapshot {
+  content_type: string
+  body?: unknown
+  omitted?: string
+}
+
+export interface VideoRequestRecordData {
+  available: boolean
+  record?: {
+    request_id: string
+    task_id?: string
+    created_at: number
+    expires_at: number
+    original: VideoRequestSnapshot
+    attempts: {
+      number: number
+      channel_id: number
+      body: VideoRequestSnapshot
+    }[]
+    attempts_limited?: boolean
+    outcome: string
+  }
+}
+
+export async function getVideoRequestRecord(params: {
+  request_id?: string
+  task_id?: string
+}): Promise<VideoRequestRecordData> {
+  const response = await api.get('/api/task/request-body', { params })
+  if (!response.data.success) throw createServerError(response.data)
+  return response.data.data
+}
 // ============================================================================
 // Generic API Helpers
 // ============================================================================

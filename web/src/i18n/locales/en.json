@@ -2958,7 +2958,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Related Projects",
     "footer.defaultCopyright": "All rights reserved.",
-    "footer.new\u0061pi.projectAttributionSuffix": "All rights reserved. Designed and developed by the project contributors.",
+    "footer.newapi.projectAttributionSuffix": "All rights reserved. Designed and developed by the project contributors.",
     "For a stronger password": "For a stronger password",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment",
@@ -7750,6 +7750,21 @@
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
     "By clicking sign in, you agree to our": "By clicking sign in, you agree to our",
-    "By creating an account, you agree to our": "By creating an account, you agree to our"
+    "By creating an account, you agree to our": "By creating an account, you agree to our",
+    "View video request bodies": "View video request bodies",
+    "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.",
+    "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.",
+    "Recorded at": "Recorded at",
+    "Client request body": "Client request body",
+    "Outbound request · Attempt {{attempt}} · Channel #{{channel}}": "Outbound request · Attempt {{attempt}} · Channel #{{channel}}",
+    "No outbound video request was recorded.": "No outbound video request was recorded.",
+    "Only the first eight outbound attempts are retained.": "Only the first eight outbound attempts are retained.",
+    "Failed to read video request record": "Failed to read video request record",
+    "The request body was empty.": "The request body was empty.",
+    "The body exceeded the recording size limit and was omitted.": "The body exceeded the recording size limit and was omitted.",
+    "This content type is not recorded.": "This content type is not recorded.",
+    "The body could not be parsed safely and was omitted.": "The body could not be parsed safely and was omitted.",
+    "The request body was unavailable for recording.": "The request body was unavailable for recording.",
+    "This body cannot be copied safely and was omitted.": "This body cannot be copied safely and was omitted."
   }
 }

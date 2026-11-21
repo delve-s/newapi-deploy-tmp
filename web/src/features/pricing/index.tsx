@@ -105,6 +105,17 @@ export function Pricing() {
     [usableGroup]
   )
 
+  const groupDescriptions = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(usableGroup || {}).map(([group, info]) => [
+          group,
+          typeof info === 'string' ? info : info.desc,
+        ])
+      ),
+    [usableGroup]
+  )
+
   const handleClearAll = useCallback(() => {
     clearFilters()
     clearSearch()
@@ -217,6 +228,7 @@ export function Pricing() {
               vendors={vendors || []}
               groups={availableGroups}
               groupRatios={groupRatio}
+              groupDescriptions={groupDescriptions}
               tags={availableTags}
               models={models || []}
               hasActiveFilters={hasActiveFilters}
@@ -249,6 +261,7 @@ export function Pricing() {
                 vendors={vendors || []}
                 groups={availableGroups}
                 groupRatios={groupRatio}
+                groupDescriptions={groupDescriptions}
                 tags={availableTags}
                 models={models || []}
                 hasActiveFilters={hasActiveFilters}

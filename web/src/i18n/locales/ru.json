@@ -2958,7 +2958,7 @@
     "footer.columns.related.links.oneApi": "Один API",
     "footer.columns.related.title": "Связанные проекты",
     "footer.defaultCopyright": "Все права защищены.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
+    "footer.newapi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
     "For a stronger password": "Чтобы сделать пароль надёжнее",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Для расширенных пользовательских каналов это действует только для маршрутов /v1/responses без преобразования протокола.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Для каналов, добавленных после 10 мая 2025 г., не нужно удалять \".\" из имён моделей при развёртывании",
@@ -7750,6 +7750,21 @@
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
     "By clicking sign in, you agree to our": "Нажимая «Войти», вы соглашаетесь с нашими",
-    "By creating an account, you agree to our": "Создавая аккаунт, вы соглашаетесь с нашими"
+    "By creating an account, you agree to our": "Создавая аккаунт, вы соглашаетесь с нашими",
+    "View video request bodies": "Посмотреть запросы видео",
+    "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "Только для суперадминистратора. Учётные данные и параметры URL скрыты; файлы не сохраняются.",
+    "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "Запись видеозапроса недоступна: создана до включения записи, истекла или удалена из-за лимита хранилища.",
+    "Recorded at": "Время записи",
+    "Client request body": "Исходное тело запроса клиента",
+    "Outbound request · Attempt {{attempt}} · Channel #{{channel}}": "Исходящий запрос · Попытка {{attempt}} · Канал #{{channel}}",
+    "No outbound video request was recorded.": "Исходящий видеозапрос не записан.",
+    "Only the first eight outbound attempts are retained.": "Сохраняются только первые восемь попыток.",
+    "Failed to read video request record": "Не удалось прочитать запись видеозапроса",
+    "The request body was empty.": "Тело запроса пустое.",
+    "The body exceeded the recording size limit and was omitted.": "Тело пропущено из-за превышения лимита записи.",
+    "This content type is not recorded.": "Этот тип содержимого не записывается.",
+    "The body could not be parsed safely and was omitted.": "Тело пропущено: безопасный разбор невозможен.",
+    "The request body was unavailable for recording.": "Тело запроса недоступно для записи.",
+    "This body cannot be copied safely and was omitted.": "Тело пропущено: безопасное копирование невозможно."
   }
 }

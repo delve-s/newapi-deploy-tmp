@@ -2958,7 +2958,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Projets liés",
     "footer.defaultCopyright": "Tous droits réservés.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Tous droits réservés. Conçu et développé par les contributeurs du projet.",
+    "footer.newapi.projectAttributionSuffix": "Tous droits réservés. Conçu et développé par les contributeurs du projet.",
     "For a stronger password": "Pour un mot de passe plus robuste",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Pour les canaux personnalisés avancés, ceci ne s’applique qu’aux routes /v1/responses sans conversion de protocole.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Pour les canaux ajoutés après le 10 mai 2025, pas besoin de supprimer \".\" des noms de modèles lors du déploiement",
@@ -7750,6 +7750,21 @@
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
     "By clicking sign in, you agree to our": "En cliquant sur se connecter, vous acceptez nos",
-    "By creating an account, you agree to our": "En créant un compte, vous acceptez nos"
+    "By creating an account, you agree to our": "En créant un compte, vous acceptez nos",
+    "View video request bodies": "Voir les requêtes vidéo",
+    "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "Réservé au superadministrateur. Identifiants et paramètres des URL masqués ; fichiers non conservés.",
+    "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "Aucune requête vidéo disponible : antérieure à l’enregistrement, expirée ou supprimée par la limite de stockage.",
+    "Recorded at": "Enregistré le",
+    "Client request body": "Corps de la requête client",
+    "Outbound request · Attempt {{attempt}} · Channel #{{channel}}": "Requête sortante · Tentative {{attempt}} · Canal #{{channel}}",
+    "No outbound video request was recorded.": "Aucune requête vidéo sortante enregistrée.",
+    "Only the first eight outbound attempts are retained.": "Seules les huit premières tentatives sont conservées.",
+    "Failed to read video request record": "Lecture de la requête vidéo impossible",
+    "The request body was empty.": "Le corps de la requête était vide.",
+    "The body exceeded the recording size limit and was omitted.": "Corps omis car il dépasse la limite d’enregistrement.",
+    "This content type is not recorded.": "Ce type de contenu n’est pas enregistré.",
+    "The body could not be parsed safely and was omitted.": "Corps omis car son analyse sûre est impossible.",
+    "The request body was unavailable for recording.": "Corps de requête indisponible pour l’enregistrement.",
+    "This body cannot be copied safely and was omitted.": "Corps omis car il ne peut pas être copié sans risque."
   }
 }

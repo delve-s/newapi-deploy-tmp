@@ -615,3 +615,27 @@ func TestApplyWebSocketSubprotocolAuthorizationReadsRepeatedHeaders(t *testing.T
 	assert.True(t, applyWebSocketSubprotocolAuthorization(header))
 	assert.Equal(t, "Bearer sk-later-field", header.Get("Authorization"))
 }
+
+func TestVideoRequestRecordRouteRequiresRootDashboardSession(t *testing.T) {
+	for _, role := range []int{common.RoleCommonUser, common.RoleAdminUser, common.RoleRootUser} {
+		t.Run(fmt.Sprintf("role_%d", role), func(t *testing.T) {
+			setupDashboardAuthMiddlewareTest(t)
+			user := createMiddlewarePATUser(t, "video-record-reader", "legacy-record-pat")
+			require.NoError(t, model.DB.Model(user).Update("role", role).Error)
+			bundle, err := service.CreateLoginSession(user.Id, "password", "127.0.0.1", "request-record-test")
+			require.NoError(t, err)
+			pat, _ := createMiddlewareScopedToken(t, user.Id, 0, "log:read")
+			engine := gin.New()
+			engine.GET("/api/task/request-body", DisableCache(), RootAuth(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+			sessionStatus := http.StatusForbidden
+			if role == common.RoleRootUser {
+				sessionStatus = http.StatusNoContent
+			}
+			response := middlewareBearerRequest(engine, "/api/task/request-body", bundle.AccessToken)
+			require.Equal(t, sessionStatus, response.Code, response.Body.String())
+			response = middlewareBearerRequest(engine, "/api/task/request-body", pat)
+			require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
+			require.Contains(t, response.Header().Get("Cache-Control"), "no-store")
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -264,6 +265,11 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		common.SysError(common.LogText("server forced to shutdown: %v", err))
 	}
+	recordCtx, recordCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer recordCancel()
+	if err := service.CloseVideoRequestRecords(recordCtx); err != nil {
+		common.SysError(common.LogText("video request record shutdown failed: %v", err))
+	}
 	// 内存中的看板数据保存入库，避免重启丢失未落库数据 (issue #5679)
 	if common.DataExportEnabled {
 		model.SaveQuotaDataCache()
@@ -411,6 +417,10 @@ func InitResources() error {
 	}
 
 	service.StartAuthArtifactCleanup()
+	if err = service.InitVideoRequestRecords(); err != nil {
+		return fmt.Errorf("initialize video request records: %w", err)
+	}
+	service.StartVideoRequestRecordCleanup()
 
 	return nil
 }

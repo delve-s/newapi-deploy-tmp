@@ -1,22 +1,144 @@
 package controller
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/requestrecord"
 	"github.com/QuantumNous/new-api/relay"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestVideoRequestRecordsPreserveBodiesAndRequireRoot(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("VIDEO_REQUEST_RECORD_ENABLED", "true")
+	t.Setenv("VIDEO_REQUEST_RECORD_DIR", dir)
+	require.NoError(t, service.InitVideoRequestRecords())
+	t.Cleanup(func() {
+		_ = os.Setenv("VIDEO_REQUEST_RECORD_ENABLED", "false")
+		_ = service.InitVideoRequestRecords()
+	})
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) {
+		c.Set(common.RequestIdKey, c.GetHeader("X-Test-Request"))
+		c.Next()
+		common.CleanupBodyStorage(c)
+	})
+	engine.POST("/v1/videos", service.VideoRequestRecordMiddleware(), func(c *gin.Context) {
+		directBody, err := io.ReadAll(c.Request.Body)
+		require.NoError(t, err)
+		assert.Contains(t, string(directBody), `"video_urls"`)
+		storage, err := common.GetBodyStorage(c)
+		require.NoError(t, err)
+		original, err := storage.Bytes()
+		require.NoError(t, err)
+		assert.Contains(t, string(original), `"video_urls"`)
+		for i, body := range []string{`{"images":["https://files.example/a.png?sig=private"]}`, `{"seconds":12,"videos":["https://files.example/a.mp4?token=private"]}`} {
+			request, err := http.NewRequest(http.MethodPost, "https://upstream.example/v1/videos", strings.NewReader(body))
+			require.NoError(t, err)
+			request.Header.Set("Content-Type", "application/json")
+			service.CaptureVideoRequestAttempt(c, constant.TaskActionReferenceToVideo, i+10, request)
+			transportBody, err := io.ReadAll(request.Body)
+			require.NoError(t, err)
+			assert.Equal(t, body, string(transportBody), "diagnostics must leave transport bytes unchanged")
+		}
+		service.LinkVideoRequestTask(c, "task_recorded")
+		c.JSON(http.StatusOK, gin.H{"task_id": "task_recorded"})
+	})
+	engine.GET("/records", func(c *gin.Context) {
+		role, err := strconv.Atoi(c.GetHeader("X-Test-Role"))
+		require.NoError(t, err)
+		c.Set("role", role)
+		GetVideoRequestRecord(c)
+	})
+	request := httptest.NewRequest(http.MethodPost, "/v1/videos", strings.NewReader(`{"video_urls":["https://files.example/original.mp4?sig=original-secret"],"api_key":"key-secret"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Test-Request", "request-record-test")
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	assert.Equal(t, http.StatusOK, response.Code)
+	assert.NotContains(t, response.Body.String(), "original.mp4")
+	var record *requestrecord.Record
+	var err error
+	require.Eventually(t, func() bool {
+		record, err = service.ReadVideoRequestRecord("request-record-test")
+		return err == nil
+	}, 3*time.Second, 10*time.Millisecond)
+	require.NoError(t, err)
+	assert.Equal(t, "task_recorded", record.TaskID)
+	require.Len(t, record.Attempts, 2)
+	assert.Contains(t, string(record.Original.Body), "video_urls")
+	assert.Contains(t, string(record.Attempts[1].Body.Body), "videos")
+	assert.NotContains(t, string(record.Original.Body), "secret")
+	for _, role := range []int{common.RoleCommonUser, common.RoleAdminUser, common.RoleRootUser} {
+		request := httptest.NewRequest(http.MethodGet, "/records?request_id=request-record-test", nil)
+		request.Header.Set("X-Test-Role", strconv.Itoa(role))
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, request)
+		if role == common.RoleRootUser {
+			assert.Equal(t, http.StatusOK, response.Code)
+			assert.Contains(t, response.Body.String(), `"available":true`)
+			assert.Contains(t, response.Header().Get("Cache-Control"), "no-store")
+		} else {
+			assert.Equal(t, http.StatusForbidden, response.Code)
+			assert.NotContains(t, response.Body.String(), "original.mp4")
+		}
+	}
+	// No task row is needed for rejected submits; malformed bodies are omitted.
+	engine.POST("/v1/videos/reject", service.VideoRequestRecordMiddleware(), func(c *gin.Context) { c.AbortWithStatus(http.StatusBadRequest) })
+	request = httptest.NewRequest(http.MethodPost, "/v1/videos/reject", strings.NewReader(`{"api_key":"malformed-secret"`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Test-Request", "request-rejected")
+	engine.ServeHTTP(httptest.NewRecorder(), request)
+	require.Eventually(t, func() bool {
+		record, err = service.ReadVideoRequestRecord("request-rejected")
+		return err == nil
+	}, 3*time.Second, 10*time.Millisecond)
+	require.NoError(t, err)
+	assert.Equal(t, "rejected", record.Outcome)
+	assert.Empty(t, record.Original.Body)
+	assert.NotEmpty(t, record.Original.Omitted)
+	// A write failure is observable in server logs, without failing a video.
+	require.NoError(t, service.CloseVideoRequestRecords(context.Background()))
+	require.NoError(t, service.InitVideoRequestRecords())
+	require.NoError(t, os.RemoveAll(dir))
+	require.NoError(t, os.WriteFile(dir, []byte("not a directory"), 0600))
+	request = httptest.NewRequest(http.MethodPost, "/v1/videos", strings.NewReader(`{"video_urls":[]}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Test-Request", "request-storage-failure")
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+	assert.Equal(t, http.StatusOK, response.Code)
+	require.NoError(t, service.CloseVideoRequestRecords(context.Background()))
+	_, err = os.Stat(filepath.Join(dir, "missing.json"))
+	assert.Error(t, err)
+}
+
+func TestVideoRequestRecordConfigRejectsInvalidRetention(t *testing.T) {
+	t.Setenv("VIDEO_REQUEST_RECORD_ENABLED", "true")
+	t.Setenv("VIDEO_REQUEST_RECORD_DIR", t.TempDir())
+	for _, value := range []string{"not-an-integer", "0", "366"} {
+		t.Setenv("VIDEO_REQUEST_RECORD_RETENTION_DAYS", value)
+		assert.Error(t, service.InitVideoRequestRecords())
+	}
+}
 
 func TestTaskLogDTOSeparatesUserAdminAndRootDetails(t *testing.T) {
 	task := &model.Task{

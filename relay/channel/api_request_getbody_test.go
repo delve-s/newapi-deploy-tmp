@@ -356,7 +356,6 @@ func runResetOnFirstStreamServer(ln net.Listener, expectRetry bool) <-chan h2Ser
 		}
 		defer conn.Close()
 
-	attempts:
 		for attempt := 0; ; attempt++ {
 			streamID, body, err := readH2TestRequest(framer)
 			if err != nil {
@@ -372,14 +371,17 @@ func runResetOnFirstStreamServer(ln net.Listener, expectRetry bool) <-chan h2Ser
 					return
 				}
 				if !expectRetry {
-					break attempts
+					res.err = closeH2TestConnectionGracefully(conn)
+					return
 				}
 				continue
 			}
 
 			if err := writeH2TestResponse(framer, streamID); err != nil {
 				res.err = err
+				return
 			}
+			res.err = closeH2TestConnectionGracefully(conn)
 			return
 		}
 	}()
@@ -409,7 +411,11 @@ func runGoAwayAfterFirstRequestServer(ln net.Listener) <-chan h2ServerResult {
 
 			if attempt == 0 {
 				err = framer.WriteGoAway(0, http2.ErrCodeNo, nil)
-				conn.Close()
+				if err == nil {
+					err = closeH2TestConnectionGracefully(conn)
+				} else {
+					conn.Close()
+				}
 				if err != nil {
 					res.err = err
 					return
@@ -418,7 +424,11 @@ func runGoAwayAfterFirstRequestServer(ln net.Listener) <-chan h2ServerResult {
 			}
 
 			err = writeH2TestResponse(framer, streamID)
-			conn.Close()
+			if err == nil {
+				err = closeH2TestConnectionGracefully(conn)
+			} else {
+				conn.Close()
+			}
 			if err != nil {
 				res.err = err
 			}
@@ -426,6 +436,25 @@ func runGoAwayAfterFirstRequestServer(ln net.Listener) <-chan h2ServerResult {
 		}
 	}()
 	return resCh
+}
+
+// A full close with unread client control frames can reset the TCP connection
+// before the peer processes GOAWAY or the response. Half-close the write side
+// and drain the peer's bounded shutdown instead of racing frame delivery.
+func closeH2TestConnectionGracefully(conn net.Conn) error {
+	defer conn.Close()
+	tcp, ok := conn.(*net.TCPConn)
+	if !ok {
+		return fmt.Errorf("expected TCP test connection, got %T", conn)
+	}
+	if err := tcp.CloseWrite(); err != nil {
+		return err
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		return err
+	}
+	_, err := io.Copy(io.Discard, conn)
+	return err
 }
 
 func newH2PriorKnowledgeClient(ln net.Listener) (*http.Client, *http2.Transport) {
@@ -477,6 +506,11 @@ func TestUpstreamGetBody_HTTP2RetryAfterUpstreamStreamReset(t *testing.T) {
 	require.NoError(t, err, "the transport must transparently retry after RST_STREAM")
 	defer resp.Body.Close()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	responseBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(responseBody))
+	require.NoError(t, resp.Body.Close())
+	transport.CloseIdleConnections()
 
 	srv := awaitH2ServerResult(t, resCh)
 	require.NoError(t, srv.err)
@@ -509,6 +543,11 @@ func TestUpstreamGetBody_HTTP2RetryAfterUpstreamStreamReset_PassThrough(t *testi
 	require.NoError(t, err, "the transport must transparently retry a pass-through body after RST_STREAM")
 	defer resp.Body.Close()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	responseBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(responseBody))
+	require.NoError(t, resp.Body.Close())
+	transport.CloseIdleConnections()
 
 	srv := awaitH2ServerResult(t, resCh)
 	require.NoError(t, srv.err)
@@ -540,6 +579,11 @@ func TestUpstreamGetBody_HTTP2RetryAfterGracefulGoAway_PassThrough(t *testing.T)
 	require.NoError(t, err, "the transport must retry on a new connection after graceful GOAWAY")
 	defer resp.Body.Close()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	responseBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(responseBody))
+	require.NoError(t, resp.Body.Close())
+	transport.CloseIdleConnections()
 
 	srv := awaitH2ServerResult(t, resCh)
 	require.NoError(t, srv.err)
@@ -577,6 +621,7 @@ func TestUpstreamGetBody_HTTP2CannotRetryWithoutGetBody(t *testing.T) {
 	assert.Nil(t, resp)
 	require.ErrorContains(t, err, "cannot retry err")
 	require.ErrorContains(t, err, "Request.Body was written")
+	transport.CloseIdleConnections()
 
 	srv := awaitH2ServerResult(t, resCh)
 	require.NoError(t, srv.err)

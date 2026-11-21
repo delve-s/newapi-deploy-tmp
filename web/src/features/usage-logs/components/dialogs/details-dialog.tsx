@@ -98,6 +98,7 @@ import {
   RequestPluginAdminSteps,
   RequestPluginRecord,
 } from '../request-plugin-record'
+import { VideoRequestRecord } from '../video-request-record'
 import { DetailRow, DetailSection } from './log-detail-layout'
 
 // Maps a channel-update changed-field token (as recorded by the backend audit)
@@ -1432,6 +1433,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
             </div>
           </div>
         )}
+        {props.isRoot &&
+        props.log.request_id &&
+        [2, 5, 6].includes(props.log.type) ? (
+          <VideoRequestRecord
+            requestId={props.log.request_id}
+            active={props.open}
+          />
+        ) : null}
       </div>
     </Dialog>
   )

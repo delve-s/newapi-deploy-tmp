@@ -50,6 +50,10 @@ jobs:
       - name: Verify public relay output and image delivery boundaries
         run: |
           go test ./relay/channel/openai ./relay/channel/gemini ./relay/channel/claude ./relay/helper ./service ./controller ./router -run 'Test(Public|ServeTaskPluginImageProtocol|ResponsesWebSocketInitialUpstreamRejection|ResponsesStreamOutcomesPreserveAccounting|RelayImage|RelayStreamErrorAfterKeepAlive|PluginConverterMapsVendorErrors|PluginConverterEndpointsBillLikeAdvancedCustom|PluginStreamErrors|GapsAWSEventStream)' -count=1 -timeout 180s
+      - name: Verify video request recording and relay boundaries
+        run: |
+          go test ./pkg/requestrecord ./service ./middleware ./controller ./relay ./relay/channel ./router -count=1 -timeout 180s
+          go test -race ./pkg/requestrecord ./service -run 'Test(VideoRequestRecord|Snapshot|MultipartSnapshot|StorePrivate|StoreHonors|Writer)' -count=1 -timeout 180s
       - name: Prepare version
         id: version
         run: |

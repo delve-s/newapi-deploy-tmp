@@ -265,6 +265,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/mj/self":                 accessTokenScopeRule("usage:read"),
 	"GET /api/mj/":                     accessTokenScopeRule("log:read"),
 	"GET /api/task/self":               accessTokenScopeRule("usage:read"),
+	"GET /api/task/request-body":       accessTokenSessionRule,
 	"GET /api/task":                    accessTokenScopeRule("log:read"),
 	"GET /api/task/:task_id/artifacts": accessTokenScopeRule("usage:read"),
 

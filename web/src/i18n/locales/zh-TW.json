@@ -2958,7 +2958,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "相關項目",
     "footer.defaultCopyright": "版權所有。",
-    "footer.new\u0061pi.projectAttributionSuffix": "版權所有，由項目貢獻者設計與開發。",
+    "footer.newapi.projectAttributionSuffix": "版權所有，由項目貢獻者設計與開發。",
     "For a stronger password": "讓密碼更強",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "進階自訂渠道僅對 /v1/responses 且不做協定轉換的路由生效。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "對於 2025 年 5 月 10 日之後新增的渠道，在部署時無需從模型名稱中移除 \".\"",
@@ -7750,6 +7750,21 @@
     "Zhipu V4": "智譜 V4",
     "Zoom": "縮放",
     "By clicking sign in, you agree to our": "點擊登入即表示您同意我們的",
-    "By creating an account, you agree to our": "建立帳戶即表示您同意我們的"
+    "By creating an account, you agree to our": "建立帳戶即表示您同意我們的",
+    "View video request bodies": "查看影片請求本文",
+    "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "僅超級管理員可見。憑證及連結查詢參數已遮蔽，不儲存檔案二進位。",
+    "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "沒有可用的影片請求紀錄：可能建立於功能啟用前、已過期，或已因儲存上限清除。",
+    "Recorded at": "紀錄時間",
+    "Client request body": "用戶端原始請求本文",
+    "Outbound request · Attempt {{attempt}} · Channel #{{channel}}": "轉換後請求 · 第 {{attempt}} 次嘗試 · 通道 #{{channel}}",
+    "No outbound video request was recorded.": "未記錄到影片傳出請求。",
+    "Only the first eight outbound attempts are retained.": "僅保留前八次傳出嘗試。",
+    "Failed to read video request record": "讀取影片請求紀錄失敗",
+    "The request body was empty.": "請求本文為空。",
+    "The body exceeded the recording size limit and was omitted.": "請求本文超出紀錄大小上限，已省略。",
+    "This content type is not recorded.": "此內容類型不記錄。",
+    "The body could not be parsed safely and was omitted.": "請求本文無法安全解析，已省略。",
+    "The request body was unavailable for recording.": "無法取得請求本文，未記錄內容。",
+    "This body cannot be copied safely and was omitted.": "此請求本文無法安全複製，已省略。"
   }
 }

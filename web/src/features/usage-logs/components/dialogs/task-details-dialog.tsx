@@ -31,6 +31,7 @@ import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
 import { resolveTaskDetailAccess } from '../../lib/task-details'
 import type { TaskLog } from '../../types'
 import { PluginAuthorLink } from '../plugin-author-link'
+import { VideoRequestRecord } from '../video-request-record'
 
 function DetailRow(props: {
   label: React.ReactNode
@@ -263,6 +264,13 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
               <DetailRow label={t('Node Name')} value={access.nodeName} mono />
             ) : null}
           </DetailSection>
+        ) : null}
+        {props.isRoot ? (
+          <VideoRequestRecord
+            taskId={props.log.task_id}
+            requestId={props.log.admin_info?.request_id}
+            active={props.open}
+          />
         ) : null}
       </div>
     </Dialog>

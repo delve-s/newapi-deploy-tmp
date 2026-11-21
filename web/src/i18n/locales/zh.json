@@ -2958,7 +2958,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "相关项目",
     "footer.defaultCopyright": "版权所有。",
-    "footer.new\u0061pi.projectAttributionSuffix": "版权所有，由项目贡献者设计与开发。",
+    "footer.newapi.projectAttributionSuffix": "版权所有，由项目贡献者设计与开发。",
     "For a stronger password": "让密码更强",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "高级自定义渠道仅对 /v1/responses 且不做协议转换的路由生效。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "对于 2025 年 5 月 10 日之后添加的渠道，在部署时无需从模型名称中移除 \".\"",
@@ -7750,6 +7750,21 @@
     "Zhipu V4": "智谱 V4",
     "Zoom": "缩放",
     "By clicking sign in, you agree to our": "点击登录即表示您同意我们的",
-    "By creating an account, you agree to our": "创建账户即表示您同意我们的"
+    "By creating an account, you agree to our": "创建账户即表示您同意我们的",
+    "View video request bodies": "查看视频请求体",
+    "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "仅超级管理员可见。凭据及链接查询参数已脱敏，不保存文件二进制。",
+    "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "没有可用的视频请求记录：可能生成于功能启用前、已过期，或已因存储限额清理。",
+    "Recorded at": "记录时间",
+    "Client request body": "客户端原始请求体",
+    "Outbound request · Attempt {{attempt}} · Channel #{{channel}}": "转换后请求 · 第 {{attempt}} 次尝试 · 渠道 #{{channel}}",
+    "No outbound video request was recorded.": "未记录到视频出站请求。",
+    "Only the first eight outbound attempts are retained.": "仅保留前八次出站尝试。",
+    "Failed to read video request record": "读取视频请求记录失败",
+    "The request body was empty.": "请求体为空。",
+    "The body exceeded the recording size limit and was omitted.": "请求体超出记录大小上限，已省略。",
+    "This content type is not recorded.": "此内容类型不记录。",
+    "The body could not be parsed safely and was omitted.": "请求体无法安全解析，已省略。",
+    "The request body was unavailable for recording.": "无法取得请求体，未记录内容。",
+    "This body cannot be copied safely and was omitted.": "此请求体无法安全复制，已省略。"
   }
 }
