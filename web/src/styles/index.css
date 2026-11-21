@@ -30,6 +30,28 @@ For commercial licensing, please contact support@quantumnous.com
 @import './theme.css';
 @import './theme-presets.css';
 
+/* The same height drives the notice, fixed navigation and console viewport. */
+.notice-layout {
+  --notice-height: 3.25rem;
+  --notice-offset: 0px;
+}
+
+.notice-layout:has(> [data-global-notice], > header > [data-global-notice]) {
+  --notice-offset: var(--notice-height);
+}
+
+.site-notice {
+  background:
+    repeating-linear-gradient(
+      116deg,
+      transparent 0 16rem,
+      #f3cf8210 16rem 16.1rem,
+      transparent 16.1rem 24rem
+    ),
+    linear-gradient(100deg, #45341b, #241d16 32%, #211b15 66%, #45341b);
+  box-shadow: inset 0 -1px #d6aa5c45;
+}
+
 @layer base {
   :root {
     /* Mobile browser toolbars change dvh; 50% positioning and vh still use

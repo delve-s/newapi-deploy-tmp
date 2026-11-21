@@ -34,7 +34,7 @@ type PublicLayoutProps = {
 
 export function PublicLayout(props: PublicLayoutProps) {
   return (
-    <div className='bg-background text-foreground relative min-h-svh overflow-x-clip'>
+    <div className='notice-layout bg-background text-foreground relative min-h-svh overflow-x-clip pt-(--notice-offset)'>
       <PublicHeader
         navContent={props.navContent}
         navLinks={props.navLinks}
