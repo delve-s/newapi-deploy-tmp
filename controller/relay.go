@@ -392,8 +392,9 @@ func RelayMidjourney(c *gin.Context) {
 	relayInfo, err := relaycommon.GenRelayInfo(c, types.RelayFormatMjProxy, nil, nil)
 
 	if err != nil {
+		logger.LogError(c, "failed to generate Midjourney relay info: "+common.LocalLogPreview(err.Error()))
 		c.JSON(http.StatusInternalServerError, gin.H{
-			"description": fmt.Sprintf("failed to generate relay info: %s", err.Error()),
+			"description": service.PublicMidjourneyErrorMessage(c, 4, ""),
 			"type":        "upstream_error",
 			"code":        4,
 		})
@@ -415,7 +416,7 @@ func RelayMidjourney(c *gin.Context) {
 				code = constant.MjErrorUnknown
 			}
 			c.JSON(reportErr.StatusCode, gin.H{
-				"description": common.MessageWithRequestId(reportErr.Error(), c.GetString(common.RequestIdKey)),
+				"description": publicOpenAIRelayError(c, reportErr).Message,
 				"type":        string(reportErr.GetErrorCode()),
 				"code":        code,
 			})
@@ -438,7 +439,7 @@ func RelayMidjourney(c *gin.Context) {
 		}
 		reportErr = types.NewErrorWithStatusCode(fmt.Errorf("%s %s", mjErr.Description, mjErr.Result), types.ErrorCodeBadResponseStatusCode, statusCode)
 		c.JSON(statusCode, gin.H{
-			"description": fmt.Sprintf("%s %s", mjErr.Description, mjErr.Result),
+			"description": service.PublicMidjourneyErrorMessage(c, mjErr.Code, mjErr.Description),
 			"type":        "upstream_error",
 			"code":        mjErr.Code,
 		})

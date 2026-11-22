@@ -50,12 +50,7 @@ func GetTask(c *gin.Context) {
 	if createdAt == 0 {
 		createdAt = task.SubmitTime
 	}
-	failReason := task.FailReason
-	if relay.IsVideoTask(task) {
-		failReason = relay.PublicVideoTaskModel2Dto(task).FailReason
-	} else if task.Status == model.TaskStatusSuccess && taskFailReasonIsLegacyResultURL(task.FailReason) {
-		failReason = ""
-	}
+	failReason := relay.PublicTaskModel2Dto(task).FailReason
 	c.JSON(http.StatusOK, gin.H{
 		"task_id":     task.TaskID,
 		"platform":    task.Platform,
@@ -110,13 +105,18 @@ func writeTaskArtifacts(c *gin.Context, task *model.Task, dashboard bool) {
 		items = append(items, taskArtifactResponse{
 			Key:        artifact.Key,
 			Type:       artifact.Type,
-			MimeType:   artifact.MimeType,
+			MimeType:   service.PublicMediaType(artifact.MimeType),
 			ContentURL: contentURL,
 		})
 	}
 	response := gin.H{"task_id": task.TaskID, "artifacts": items}
 	if dashboard && task.Status == model.TaskStatusSuccess && task.Platform == constant.TaskPlatformSuno {
-		response["legacy_audio_clips"] = legacySunoAudioClips(task.Data)
+		clips, buildErr := legacySunoAudioClips(task)
+		if buildErr != nil {
+			writeTaskArtifactError(c, http.StatusInternalServerError, "artifact_url_error", "Failed to build artifact content URL")
+			return
+		}
+		response["legacy_audio_clips"] = clips
 	}
 	if legacyVideoAvailable(task) {
 		legacyContentURL, buildErr := service.BuildTaskArtifactContentURL(task.TaskID, "video")
@@ -133,37 +133,89 @@ func writeTaskArtifacts(c *gin.Context, task *model.Task, dashboard bool) {
 	c.JSON(http.StatusOK, response)
 }
 
-// legacySunoAudioClips projects a pre-plugin Suno task's persisted snapshot
-// into the clips the dashboard audio preview renders. Task lists no longer
-// carry the snapshot, so the dashboard reads it here on demand. The snapshot
-// is either a clip array or a JSON string holding one; only clips with an
-// audio URL are kept and only preview fields are exposed.
-func legacySunoAudioClips(data json.RawMessage) []map[string]any {
-	clips := make([]map[string]any, 0)
+// legacySunoClipData reads both persisted legacy snapshot formats. Clip indices
+// stay stable so signed artifact keys select exactly one stored media field.
+func legacySunoClipData(data json.RawMessage) []map[string]any {
 	if len(data) == 0 {
-		return clips
+		return nil
 	}
 	var items []map[string]any
 	if err := common.Unmarshal(data, &items); err != nil {
 		var encoded string
 		if common.Unmarshal(data, &encoded) != nil || common.UnmarshalJsonStr(encoded, &items) != nil {
-			return clips
+			common.SysLog("Failed to decode legacy Suno clip snapshot")
+			return nil
 		}
 	}
-	for _, item := range items {
+	return items[:min(len(items), 64)]
+}
+
+// legacySunoAudioClips retains the preview contract, replacing every media URL
+// with an owner-scoped task capability and exposing only display metadata.
+func legacySunoAudioClips(task *model.Task) ([]map[string]any, error) {
+	clips := make([]map[string]any, 0)
+	if !task.ResultRetrievable() || taskHasPluginExecution(task) {
+		return clips, nil
+	}
+	for index, item := range legacySunoClipData(task.Data) {
 		audioURL, _ := item["audio_url"].(string)
 		if strings.TrimSpace(audioURL) == "" {
 			continue
 		}
-		clip := map[string]any{"audio_url": audioURL}
-		for _, key := range []string{"clip_id", "id", "title", "tags", "duration", "image_url", "image_large_url", "metadata"} {
-			if value, ok := item[key]; ok {
-				clip[key] = value
+		clip := map[string]any{"id": fmt.Sprintf("%s-%d", task.TaskID, index)}
+		for _, field := range []string{"audio_url", "image_url", "image_large_url"} {
+			if raw, _ := item[field].(string); strings.TrimSpace(raw) != "" {
+				key := strings.TrimSuffix(field, "_url") + "-" + strconv.Itoa(index)
+				contentURL, err := service.BuildTaskArtifactContentURL(task.TaskID, key)
+				if err != nil {
+					return nil, err
+				}
+				clip[field] = contentURL
 			}
+		}
+		for _, field := range []string{"title", "tags"} {
+			if value, ok := item[field].(string); ok {
+				clip[field] = value
+			}
+		}
+		if duration, ok := item["duration"].(float64); ok {
+			clip["duration"] = duration
+		}
+		if metadata, ok := item["metadata"].(map[string]any); ok {
+			public := make(map[string]any)
+			if tags, ok := metadata["tags"].(string); ok {
+				public["tags"] = tags
+			}
+			if duration, ok := metadata["duration"].(float64); ok {
+				public["duration"] = duration
+			}
+			clip["metadata"] = public
 		}
 		clips = append(clips, clip)
 	}
-	return clips
+	return clips, nil
+}
+
+func legacySunoMediaURL(task *model.Task, artifactKey string) string {
+	field, rawIndex, ok := strings.Cut(artifactKey, "-")
+	if !ok {
+		return ""
+	}
+	switch field {
+	case "audio", "image", "image_large":
+	default:
+		return ""
+	}
+	index, err := strconv.Atoi(rawIndex)
+	if err != nil || index < 0 || strconv.Itoa(index) != rawIndex {
+		return ""
+	}
+	clips := legacySunoClipData(task.Data)
+	if index >= len(clips) {
+		return ""
+	}
+	raw, _ := clips[index][field+"_url"].(string)
+	return strings.TrimSpace(raw)
 }
 
 func projectTaskArtifacts(task *model.Task) ([]relaychannel.TaskArtifact, error) {
@@ -301,6 +353,7 @@ func writeTaskArtifactProjectionError(c *gin.Context, err error) {
 func writeTaskArtifactError(c *gin.Context, status int, code, message string) {
 	c.Header("Cache-Control", "private, no-store")
 	if middleware.IsTaskArtifactAccess(c) {
+		c.Writer.Header().Del("Retry-After")
 		status = http.StatusNotFound
 		code = "artifact_not_found"
 		message = "Task or artifact not found"
@@ -338,12 +391,18 @@ func TaskArtifactContent(c *gin.Context) {
 		return
 	}
 	if !taskHasPluginExecution(task) {
-		if artifactKey != "video" || !legacyVideoAvailable(task) {
+		var resultURL string
+		if task.Platform == constant.TaskPlatformSuno {
+			resultURL = legacySunoMediaURL(task, artifactKey)
+		} else if artifactKey == "video" && legacyVideoAvailable(task) {
+			resultURL = task.GetResultURL()
+		}
+		if resultURL == "" {
 			writeTaskArtifactError(c, http.StatusNotFound, "artifact_not_found", "Task or artifact not found")
 			return
 		}
 		descriptor := &relaychannel.TaskContentRequest{
-			URL:            task.GetResultURL(),
+			URL:            resultURL,
 			Method:         c.Request.Method,
 			Credentialless: true,
 		}
@@ -461,8 +520,8 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int) []*dto.TaskD
 			}
 		}
 		item := relay.TaskModel2Dto(task)
-		if viewerRole < common.RoleAdminUser && relay.IsVideoTask(task) {
-			item = relay.PublicVideoTaskModel2Dto(task)
+		if viewerRole < common.RoleAdminUser {
+			item = relay.PublicTaskModel2Dto(task)
 		}
 		item.LegacyVideoAvailable = legacyVideoAvailable(task)
 		item.ResultDiscarded = task.PrivateData.ResultDiscarded

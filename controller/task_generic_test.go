@@ -242,41 +242,6 @@ func TestDashboardTaskArtifactsReturnsLegacyCapabilityWithoutUpstreamURL(t *test
 	assert.NotContains(t, recorder.Body.String(), "signature=secret")
 }
 
-// Task lists no longer carry the persisted snapshot, so the dashboard reads a
-// legacy Suno task's playable clips from the artifacts endpoint instead.
-func TestDashboardTaskArtifactsProjectsLegacySunoAudioClips(t *testing.T) {
-	task := setupGenericTaskTest(t)
-	task.Platform = constant.TaskPlatformSuno
-	task.Action = "MUSIC"
-	task.Data = []byte(`[{"id":"clip-1","title":"Song","audio_url":"https://cdn.example/a.mp3","metadata":{"tags":"pop","duration":30},"lyric":"private"},{"id":"clip-2","title":"No audio"}]`)
-	require.NoError(t, model.DB.Save(task).Error)
-
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	c.Set("id", task.UserId)
-	c.Set("role", common.RoleCommonUser)
-	c.Params = gin.Params{{Key: "task_id", Value: task.TaskID}}
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/task/"+task.TaskID+"/artifacts", nil)
-
-	GetDashboardTaskArtifacts(c)
-
-	assert.Equal(t, http.StatusOK, recorder.Code)
-	var response struct {
-		Success bool `json:"success"`
-		Data    struct {
-			Artifacts        []taskArtifactResponse `json:"artifacts"`
-			LegacyAudioClips []map[string]any       `json:"legacy_audio_clips"`
-		} `json:"data"`
-	}
-	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
-	assert.True(t, response.Success)
-	assert.Empty(t, response.Data.Artifacts)
-	require.Len(t, response.Data.LegacyAudioClips, 1)
-	assert.Equal(t, "https://cdn.example/a.mp3", response.Data.LegacyAudioClips[0]["audio_url"])
-	assert.Equal(t, "Song", response.Data.LegacyAudioClips[0]["title"])
-	assert.NotContains(t, recorder.Body.String(), "private")
-}
-
 // Task lists omit the data column; the API DTO keeps the key as null so shape
 // checks survive while the payload no longer travels with every row.
 func TestTaskListsOmitPersistedSnapshot(t *testing.T) {

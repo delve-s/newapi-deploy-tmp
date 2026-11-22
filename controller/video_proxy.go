@@ -26,6 +26,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/net/http/httpguts"
+	"gorm.io/gorm"
 )
 
 var errTaskMediaRequestRejected = errors.New("task media request rejected")
@@ -211,6 +212,15 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 	}
 
 	channel, err := model.CacheGetChannel(task.ChannelId)
+	if err != nil && descriptor.Credentialless && !taskHasPluginExecution(task) {
+		// Historical public media remains readable after its channel is
+		// deleted. A cache miss alone is insufficient: confirm it in the DB,
+		// and retain failures for database errors or credentialed plugins.
+		channel, err = model.GetChannelById(task.ChannelId, true)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			channel, err = &model.Channel{}, nil
+		}
+	}
 	if err != nil {
 		return &taskMediaProxyError{
 			status: http.StatusServiceUnavailable, code: "artifact_plugin_unavailable",
@@ -306,15 +316,21 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 		return writeTaskMediaContentPath(c, resp.Body, descriptor)
 	}
 	switch resp.StatusCode {
-	case http.StatusOK, http.StatusPartialContent, http.StatusNotModified, http.StatusRequestedRangeNotSatisfiable:
-		copyTaskMediaResponseHeaders(c.Writer.Header(), resp.Header)
-		if strings.HasPrefix(c.Request.URL.Path, "/v1/images/content/") {
-			// Image capabilities expose bytes, not CDN filenames or validators
-			// whose values may contain the provider's domain or internal path.
-			for _, name := range []string{"Content-Disposition", "ETag", "Last-Modified"} {
-				c.Writer.Header().Del(name)
+	case http.StatusRequestedRangeNotSatisfiable:
+		// Object stores often send XML/JSON diagnostics with a 416. Preserve
+		// only the range size, never that body or its content headers.
+		if raw, ok := strings.CutPrefix(resp.Header.Get("Content-Range"), "bytes */"); ok {
+			if size, parseErr := strconv.ParseUint(raw, 10, 64); parseErr == nil {
+				c.Header("Content-Range", "bytes */"+strconv.FormatUint(size, 10))
 			}
 		}
+		c.Header("Content-Length", "0")
+		setTaskMediaResponseSecurityHeaders(c.Writer.Header())
+		c.Status(http.StatusRequestedRangeNotSatisfiable)
+		c.Writer.WriteHeaderNow()
+		return nil
+	case http.StatusOK, http.StatusPartialContent, http.StatusNotModified:
+		copyTaskMediaResponseHeaders(c.Writer.Header(), resp.Header)
 		setTaskMediaResponseSecurityHeaders(c.Writer.Header())
 		c.Status(resp.StatusCode)
 		c.Writer.WriteHeaderNow()
@@ -336,9 +352,12 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 			message: "Artifact content is no longer available",
 		}
 	case http.StatusTooManyRequests:
-		if retryAfter := strings.TrimSpace(resp.Header.Get("Retry-After")); retryAfter != "" &&
-			len(retryAfter) <= 256 && !strings.ContainsAny(retryAfter, "\r\n") {
-			c.Header("Retry-After", retryAfter)
+		if retryAfter := strings.TrimSpace(resp.Header.Get("Retry-After")); retryAfter != "" {
+			if seconds, parseErr := strconv.ParseUint(retryAfter, 10, 64); parseErr == nil {
+				c.Header("Retry-After", strconv.FormatUint(seconds, 10))
+			} else if date, parseErr := http.ParseTime(retryAfter); parseErr == nil {
+				c.Header("Retry-After", date.UTC().Format(http.TimeFormat))
+			}
 		}
 		return &taskMediaProxyError{
 			status: http.StatusServiceUnavailable, code: "artifact_upstream_busy",
@@ -648,18 +667,23 @@ func isTaskMediaFallbackLoop(rawURL, taskID string) bool {
 }
 
 func copyTaskMediaResponseHeaders(destination, source http.Header) {
+	if value := source.Get("Content-Type"); value != "" {
+		destination.Set("Content-Type", service.PublicMediaType(value))
+	}
 	for _, name := range []string{
-		"Content-Type",
 		"Content-Length",
 		"Content-Range",
 		"Accept-Ranges",
-		"ETag",
-		"Last-Modified",
-		"Content-Disposition",
 	} {
 		for _, value := range source.Values(name) {
 			destination.Add(name, value)
 		}
+	}
+	// Omit upstream filenames and opaque validators, which can identify the
+	// provider. Date validators still support conditional downloads, and old
+	// If-Range/If-None-Match values continue to be forwarded on requests.
+	if modified, err := http.ParseTime(source.Get("Last-Modified")); err == nil {
+		destination.Set("Last-Modified", modified.UTC().Format(http.TimeFormat))
 	}
 }
 
@@ -731,7 +755,7 @@ func writeTaskMediaBase64(c *gin.Context, mimeType, payload string) error {
 		return fmt.Errorf("invalid base64 data")
 	}
 
-	c.Writer.Header().Set("Content-Type", mimeType)
+	c.Writer.Header().Set("Content-Type", service.PublicMediaType(mimeType))
 	c.Writer.Header().Set("Content-Length", strconv.FormatInt(contentLength, 10))
 	setTaskMediaResponseSecurityHeaders(c.Writer.Header())
 	c.Writer.WriteHeader(http.StatusOK)
