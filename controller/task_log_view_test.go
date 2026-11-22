@@ -360,7 +360,10 @@ func TestPublicVideoTaskClassificationAndOtherTaskCompatibility(t *testing.T) {
 				task.Action = "generate"
 			}
 			assert.False(t, relay.IsVideoTask(task))
-			assert.Equal(t, relay.TaskModel2Dto(task), tasksToDto([]*model.Task{task}, false, common.RoleCommonUser)[0])
+			view := tasksToDto([]*model.Task{task}, false, common.RoleCommonUser)[0]
+			assert.Equal(t, "Task failed", view.FailReason)
+			assert.Empty(t, view.Data)
+			assert.Equal(t, model.Properties{OriginModelName: "document"}, view.Properties)
 		})
 	}
 	discarded := &model.Task{TaskID: "task_discarded", Status: model.TaskStatusSuccess, PrivateData: model.TaskPrivateData{ResultDiscarded: true}}

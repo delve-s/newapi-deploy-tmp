@@ -30,12 +30,13 @@ func IsVideoTask(task *model.Task) bool {
 	return false
 }
 
-// PublicVideoTaskModel2Dto deliberately excludes the upstream snapshot. The
+// PublicTaskModel2Dto deliberately excludes the upstream snapshot. The
 // original task remains available to polling, settlement, content retrieval
 // and the administrator's diagnostic projection.
-func PublicVideoTaskModel2Dto(task *model.Task) *dto.TaskDto {
+func PublicTaskModel2Dto(task *model.Task) *dto.TaskDto {
 	view := TaskModel2Dto(task)
 	view.Data = nil
+	view.ChannelId = 0
 	view.FailReason = ""
 	view.ResultURL = ""
 	view.Properties = model.Properties{
@@ -45,8 +46,12 @@ func PublicVideoTaskModel2Dto(task *model.Task) *dto.TaskDto {
 	if task.Status == model.TaskStatusFailure {
 		view.FailReason = "Task failed"
 	}
-	if task.Status == model.TaskStatusSuccess && task.ResultRetrievable() {
+	if IsVideoTask(task) && task.Status == model.TaskStatusSuccess && task.ResultRetrievable() {
 		view.ResultURL = taskcommon.BuildProxyURL(url.PathEscape(task.TaskID))
 	}
 	return view
+}
+
+func PublicVideoTaskModel2Dto(task *model.Task) *dto.TaskDto {
+	return PublicTaskModel2Dto(task)
 }

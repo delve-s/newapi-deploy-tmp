@@ -317,11 +317,8 @@ func GetUserMidjourney(c *gin.Context) {
 	items := model.GetAllUserTask(userId, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	total := model.CountAllUserTask(userId, queryParams)
 
-	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
-		}
+	for i, task := range items {
+		items[i] = service.PublicMidjourneyTask(task)
 	}
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(items)
