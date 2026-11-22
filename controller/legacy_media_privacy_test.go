@@ -26,6 +26,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
@@ -160,6 +161,12 @@ func TestLegacyMediaPluginPublicEndpoints(t *testing.T) {
 
 func TestLegacyMediaInlineImageTaskHidesMappedModel(t *testing.T) {
 	setupGenericTaskTest(t)
+	// This privacy fixture must not add hot performance buckets to later tests.
+	previousMetrics := config.GlobalConfig.ExportAllConfigs()["perf_metrics_setting.enabled"]
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{"perf_metrics_setting.enabled": "false"}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{"perf_metrics_setting.enabled": previousMetrics}))
+	})
 	previousLog := common.LogConsumeEnabled
 	common.LogConsumeEnabled = false
 	t.Cleanup(func() { common.LogConsumeEnabled = previousLog })
