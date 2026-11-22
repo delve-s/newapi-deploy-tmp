@@ -171,23 +171,24 @@ func VideoRequestRecordMiddleware() gin.HandlerFunc {
 
 // CaptureVideoRequestAttempt uses the HTTP request's independent replay reader
 // after all body and header conversions, immediately before transport dispatch.
-// It never consumes, seeks or replaces the actual outbound body.
-func CaptureVideoRequestAttempt(c *gin.Context, action string, channelID int, request *http.Request) {
+// It never consumes, seeks or replaces the actual outbound body. The returned
+// callback freezes transport evidence after the HTTP call and before saving.
+func CaptureVideoRequestAttempt(c *gin.Context, action string, channelID int, request *http.Request) func(*http.Response, error) {
 	value, exists := c.Get(videoRequestRecordContextKey)
 	if !exists {
-		return
+		return nil
 	}
 	capture, ok := value.(*videoRequestCapture)
 	if !ok {
-		return
+		return nil
 	}
 	capture.video = capture.video || videoRecordAction(action)
 	if !capture.video {
-		return
+		return nil
 	}
 	if len(capture.record.Attempts) >= 8 {
 		capture.record.Limited = true
-		return
+		return nil
 	}
 	snapshot := requestrecord.Snapshot{ContentType: request.Header.Get("Content-Type")}
 	if request.GetBody == nil {
@@ -202,6 +203,12 @@ func CaptureVideoRequestAttempt(c *gin.Context, action string, channelID int, re
 		}
 	}
 	capture.record.Attempts = append(capture.record.Attempts, requestrecord.Attempt{Number: len(capture.record.Attempts) + 1, ChannelID: channelID, Body: snapshot})
+	index := len(capture.record.Attempts) - 1
+	traced, observation := requestrecord.ObserveTransport(request)
+	*request = *traced
+	return func(response *http.Response, err error) {
+		capture.record.Attempts[index].Transport = observation.Finish(response, err)
+	}
 }
 
 func videoRecordAction(action string) bool {

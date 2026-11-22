@@ -535,9 +535,14 @@ func keepUpstreamRedirectResponse(_ *http.Request, _ []*http.Request) error {
 	return http.ErrUseLastResponse
 }
 
-func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http.Response, error) {
+func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo, transportObservers ...func(*http.Response, error)) (*http.Response, error) {
 	client, err := service.GetHttpClientWithProxySettings(info.ChannelSetting.Proxy, info.ChannelSetting)
 	if err != nil {
+		for _, observe := range transportObservers {
+			if observe != nil {
+				observe(nil, err)
+			}
+		}
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
 	}
 	// Clients are cached and shared across channels, so override redirect
@@ -568,6 +573,13 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 
 	common2.SetContextKey(c, appconstant.ContextKeyUpstreamRequestOrigin, req.URL.Scheme+"://"+req.URL.Host)
 	resp, err := relayClient.Do(req)
+	// Capture error categories before the public error wrapper replaces the
+	// original cause. Observers never read the response body or store raw errors.
+	for _, observe := range transportObservers {
+		if observe != nil {
+			observe(resp, err)
+		}
+	}
 	if err != nil {
 		// A url.Error quotes the request URL, whose query may carry a
 		// credential: log its operation, the host and the cause only.
@@ -632,10 +644,11 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 	if err = signUpstreamRequest(a, c, info, req.Method, req.URL, req.Header); err != nil {
 		return nil, err
 	}
+	var finishTransport func(*http.Response, error)
 	if info.TaskRelayInfo != nil {
-		service.CaptureVideoRequestAttempt(c, info.Action, info.GetChannelID(), req)
+		finishTransport = service.CaptureVideoRequestAttempt(c, info.Action, info.GetChannelID(), req)
 	}
-	resp, err := doRequest(c, req, info)
+	resp, err := doRequest(c, req, info, finishTransport)
 	if err != nil {
 		return nil, fmt.Errorf("do request failed: %w", err)
 	}
