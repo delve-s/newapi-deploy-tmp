@@ -409,12 +409,12 @@ export function buildAuditDetails(
     typeof delegation.administrator_id === 'number'
       ? delegation.administrator_id
       : undefined
-  const targetUserId =
-    typeof delegation.target_user_id === 'number'
-      ? delegation.target_user_id
-      : legacyDelegation
-        ? entry.user_id
-        : undefined
+  let targetUserId: number | undefined
+  if (typeof delegation.target_user_id === 'number') {
+    targetUserId = delegation.target_user_id
+  } else if (legacyDelegation) {
+    targetUserId = entry.user_id
+  }
   const tokenOperation = buildTokenAuditOperation(
     action,
     params,
@@ -477,19 +477,22 @@ export function buildAuditDetails(
   const admin = isAuditDetailObject(metadata.admin_info)
     ? metadata.admin_info
     : {}
-  const actorName =
-    administratorId || legacyDelegation
-      ? t('Admin')
-      : typeof admin.admin_username === 'string'
-        ? admin.admin_username
-        : entry.username
-  const actorId =
-    administratorId ??
-    (legacyDelegation
-      ? undefined
-      : typeof admin.admin_id === 'number' || typeof admin.admin_id === 'string'
-        ? admin.admin_id
-        : entry.user_id)
+  let actorName = entry.username
+  if (administratorId || legacyDelegation) {
+    actorName = t('Admin')
+  } else if (typeof admin.admin_username === 'string') {
+    actorName = admin.admin_username
+  }
+  let actorId: number | string | undefined = administratorId
+  if (actorId == null && !legacyDelegation) {
+    actorId = entry.user_id
+    if (
+      typeof admin.admin_id === 'number' ||
+      typeof admin.admin_id === 'string'
+    ) {
+      actorId = admin.admin_id
+    }
+  }
   let actor = actorName
   if (actorId) {
     actor = actorName ? `${actorName} (ID: ${actorId})` : `ID: ${actorId}`
@@ -505,8 +508,9 @@ export function buildAuditDetails(
   if (authMethod === 'session') authentication = t('Session')
   else if (authMethod === 'access_token') authentication = t('Access Token')
   else if (authMethod) authentication = loginMethodLabel(authMethod, t)
-  if (legacyDelegation)
+  if (legacyDelegation) {
     authentication = loginMethodLabel('temporary_password', t)
+  }
 
   let targetName = ''
   if (typeof params.name === 'string') targetName = params.name
@@ -644,6 +648,12 @@ export function buildAuditDetails(
     }
     if (Object.keys(auditExtra).length) extra.audit_info = auditExtra
   }
+  let delegationTarget = ''
+  if (targetUserId) {
+    delegationTarget = entry.username
+      ? `${entry.username} (ID: ${targetUserId})`
+      : `ID: ${targetUserId}`
+  }
   return {
     summary: operation?.summary ?? summary,
     tokenOperation,
@@ -652,11 +662,7 @@ export function buildAuditDetails(
     actor,
     actorRole,
     target,
-    delegationTarget: targetUserId
-      ? entry.username
-        ? `${entry.username} (ID: ${targetUserId})`
-        : `ID: ${targetUserId}`
-      : '',
+    delegationTarget,
     authentication,
     fields,
     extra,

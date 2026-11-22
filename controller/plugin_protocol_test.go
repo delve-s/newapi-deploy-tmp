@@ -1766,8 +1766,9 @@ func TestServeTaskPluginImageProtocolAppliesChannelOverrides(t *testing.T) {
 		{name: "retry without rules restores client format", clientFormat: "b64_json", overrides: []string{`{"response_format":"url"}`, `{}`}, wantB64: true},
 		{name: "decoder rejects overridden count", overrides: []string{`{"n":129}`}, wantStatus: 400, wantCode: "invalid_request_error"},
 		{name: "decoder rejects overridden format", overrides: []string{`{"response_format":"invalid"}`}, wantStatus: 400, wantCode: "invalid_request_error"},
-		{name: "model pin cannot change", overrides: []string{`{"model":"another-model"}`}, wantStatus: 400, wantCode: "channel_param_override_invalid", wantNoRetry: true},
-		{name: "invalid rule stops submission", overrides: []string{`{"operations":[{"mode":"invalid","path":"response_format"}]}`}, wantStatus: 400, wantCode: "channel_param_override_invalid", wantNoRetry: true},
+		{name: "model pin cannot change", overrides: []string{`{"model":"another-model"}`}, wantStatus: 400, wantCode: "invalid_request_error", wantNoRetry: true},
+		{name: "invalid rule stops submission", overrides: []string{`{"operations":[{"mode":"invalid","path":"response_format"}]}`}, wantStatus: 400, wantCode: "invalid_request_error", wantNoRetry: true},
+		{name: "invalid rule keeps provider diagnostics private", overrides: []string{`{"operations":[{"mode":"copy","from":"SUPPLIER https://support.secondary.invalid/private","to":"response_format"}]}`}, wantStatus: 400, wantCode: "invalid_request_error", wantNoRetry: true},
 		{name: "return error stops submission", overrides: []string{`{"operations":[{"mode":"return_error","value":{"message":"blocked by image rule","status_code":429,"code":"image_rule_blocked"}}]}`}, wantStatus: 429, wantCode: "image_rule_blocked", wantNoRetry: true},
 		{name: "alibaba/no overrides preserves URL", pluginKey: "alibaba", overrides: []string{`{}`}},
 		{name: "alibaba/client Base64 without overrides", pluginKey: "alibaba", clientFormat: "b64_json", overrides: []string{`{}`}, wantB64: true},
@@ -1858,6 +1859,11 @@ func TestServeTaskPluginImageProtocolAppliesChannelOverrides(t *testing.T) {
 					adaptor.Init(info)
 					if taskErr := adaptor.ValidateRequestAndSetAction(c, info); taskErr != nil {
 						assert.Equal(t, tc.wantNoRetry, taskErr.NoRetry)
+						if tc.name == "invalid rule keeps provider diagnostics private" {
+							assert.Contains(t, taskErr.Message, "support.secondary.invalid", "the administrator diagnostic remains available")
+							require.NotNil(t, taskErr.Error)
+							assert.Contains(t, taskErr.Error.Error(), "support.secondary.invalid")
+						}
 						return nil, taskErr
 					}
 					body, err := adaptor.BuildRequestBody(c, info)
@@ -1958,6 +1964,11 @@ func TestServeTaskPluginImageProtocolAppliesChannelOverrides(t *testing.T) {
 				}
 				require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 				assert.Equal(t, tc.wantCode, response.Error.Code)
+				assert.NotContains(t, recorder.Body.String(), "SUPPLIER")
+				assert.NotContains(t, recorder.Body.String(), "support.secondary.invalid")
+				if tc.name == "return error stops submission" {
+					assert.Contains(t, recorder.Body.String(), "blocked by image rule")
+				}
 				assert.Zero(t, built)
 				assert.Zero(t, downloads)
 				return

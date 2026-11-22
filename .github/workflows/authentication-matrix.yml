@@ -20,6 +20,11 @@ on:
       - 'router/access_token_scope_test.go'
       - 'middleware/access_token_routes.go'
       - 'service/access_token_scope.go'
+      - 'model/channel.go'
+      - 'model/channel_status_test.go'
+      - 'model/task.go'
+      - 'model/task_cas_test.go'
+      - 'controller/notice_banner_test.go'
 
 permissions:
   contents: read
@@ -83,3 +88,7 @@ jobs:
         run: go test ./model ./service ./middleware -run 'Test(AuthFlow|UserSession|LoginSession|LoginVerification|SecurityVerification|SessionCookieOrigin)' -count=1 -timeout=240s
       - name: Check dashboard route and personal access token boundaries
         run: go test ./router -run 'TestAccessToken' -count=1 -timeout=180s
+      - name: Check upstream channel transactions and unfinished task queries on real databases
+        run: go test ./model -run 'Test(BatchSetChannelTagDatabaseMatrix|UnfinishedTaskQueriesDatabaseMatrix)' -count=1 -timeout=180s -v
+      - name: Check notice response compatibility and cache revalidation
+        run: go test ./controller -run 'TestNoticeBanner' -count=1 -timeout=120s -v

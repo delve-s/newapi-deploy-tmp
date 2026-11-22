@@ -30,9 +30,10 @@ type Snapshot struct {
 }
 
 type Attempt struct {
-	Number    int      `json:"number"`
-	ChannelID int      `json:"channel_id"`
-	Body      Snapshot `json:"body"`
+	Number    int        `json:"number"`
+	ChannelID int        `json:"channel_id"`
+	Body      Snapshot   `json:"body"`
+	Transport *Transport `json:"transport,omitempty"`
 }
 
 type Record struct {

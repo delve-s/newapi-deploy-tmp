@@ -265,7 +265,7 @@ func respondTaskPluginImageError(c *gin.Context, taskErr *dto.TaskError) {
 	if status < http.StatusInternalServerError {
 		errorType = "invalid_request_error"
 	}
-	internalDiagnostic := strings.HasPrefix(code, "plugin_") || code == "model_mapping_failed"
+	internalDiagnostic := strings.HasPrefix(code, "plugin_") || code == "model_mapping_failed" || code == "channel_param_override_invalid"
 	if (internalDiagnostic || !taskErr.LocalError) && code != string(types.ErrorCodeInsufficientUserQuota) && code != string(types.ErrorCodePreConsumeTokenQuotaFailed) {
 		public := types.PublicUpstreamError(types.OpenAIError{Code: code}, status)
 		code, _ = public.Code.(string)
