@@ -1,0 +1,267 @@
+[
+  {
+    "alias": "Seedance2.0-mini-标准-N13",
+    "target": "H-特M-Sd2.0-mini-按条",
+    "spec": {
+      "resolutions": [
+        "720p"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 12,
+      "minImages": 0,
+      "promptMax": 5000,
+      "audioRequires": "image"
+    },
+    "cost": {
+      "720p": "1.3"
+    },
+    "price": {
+      "720p": "1.69"
+    },
+    "expression": "tier(\"request\", u(\"requests\") * 1.69)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–15秒（整数），默认5秒。\n分辨率：720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：支持文生、图生及素材参考生成。\n素材上限：图片9张、音频3段、视频3段，合计最多12项。\n提示词：必填且非空，本入口最多5000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n素材链接不得在同类或跨类数组中重复。\n参考音频、视频单段至少2秒。\n参考音频累计不超过15秒；参考视频累计不超过15秒。\n参考音频必须搭配至少1张图片。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-fast-标准-N13",
+    "target": "H-特M-Sd2.0-fast-按条",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 12,
+      "minImages": 0,
+      "promptMax": 5000,
+      "audioRequires": "image"
+    },
+    "cost": {
+      "480p": "1.3",
+      "720p": "1.8"
+    },
+    "price": {
+      "480p": "1.69",
+      "720p": "2.34"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 1.69) : tier(\"720p\", u(\"requests\") * 2.34)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–15秒（整数），默认5秒。\n分辨率：480p / 720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：支持文生、图生及素材参考生成。\n素材上限：图片9张、音频3段、视频3段，合计最多12项。\n提示词：必填且非空，本入口最多5000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n素材链接不得在同类或跨类数组中重复。\n参考音频、视频单段至少2秒。\n参考音频累计不超过15秒；参考视频累计不超过15秒。\n参考音频必须搭配至少1张图片。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-标准-N13",
+    "target": "H-特M-Sd2.0-满血-按条",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p",
+        "1080p",
+        "4k"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 12,
+      "minImages": 0,
+      "promptMax": 5000,
+      "audioRequires": "image"
+    },
+    "cost": {
+      "480p": "1.8",
+      "720p": "2.8",
+      "1080p": "5.5",
+      "4k": "13"
+    },
+    "price": {
+      "480p": "2.34",
+      "720p": "3.64",
+      "1080p": "7.15",
+      "4k": "16.9"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 2.34) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"requests\") * 3.64) : u(\"resolution\") == \"1080p\" ? tier(\"1080p\", u(\"requests\") * 7.15) : tier(\"4k\", u(\"requests\") * 16.9)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–15秒（整数），默认5秒。\n分辨率：480p / 720p / 1080p / 4k，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：支持文生、图生及素材参考生成。\n素材上限：图片9张、音频3段、视频3段，合计最多12项。\n提示词：必填且非空，本入口最多5000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n素材链接不得在同类或跨类数组中重复。\n参考音频、视频单段至少2秒。\n参考音频累计不超过15秒；参考视频累计不超过15秒。\n参考音频必须搭配至少1张图片。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.5-标准-N13",
+    "target": "H-特M-Sd2.5-全参-按条",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 5,
+      "max": 30,
+      "exclude": [],
+      "images": 30,
+      "audios": 10,
+      "videos": 10,
+      "total": 50,
+      "minImages": 0,
+      "promptMax": 5000,
+      "audioRequires": "visual"
+    },
+    "cost": {
+      "480p": "5.5",
+      "720p": "6.5"
+    },
+    "price": {
+      "480p": "7.15",
+      "720p": "8.45"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 7.15) : tier(\"720p\", u(\"requests\") * 8.45)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：5–30秒（整数），默认5秒。\n分辨率：480p / 720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：支持文生、图生及素材参考生成。\n素材上限：图片30张、音频10段、视频10段，合计最多50项。\n提示词：必填且非空，本入口最多5000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n素材链接不得在同类或跨类数组中重复。\n参考音频、视频单段至少2秒。\n参考音频累计不超过30秒；参考视频累计不超过15秒。\n参考音频必须搭配图片或视频。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.5-扩展-N13",
+    "target": "X-sd2.5-无限并发版-满血满参",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 4,
+      "max": 30,
+      "exclude": [],
+      "images": 30,
+      "audios": 10,
+      "videos": 10,
+      "total": 50,
+      "minImages": 0,
+      "promptMax": 30000,
+      "audioRequires": ""
+    },
+    "cost": {
+      "480p": "2.5",
+      "720p": "3"
+    },
+    "price": {
+      "480p": "3.25",
+      "720p": "3.9"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 3.25) : tier(\"720p\", u(\"requests\") * 3.9)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–30秒（整数），默认5秒。\n分辨率：480p / 720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：支持文生、图生及素材参考生成。\n素材上限：图片30张、音频10段、视频10段，合计最多50项。\n提示词：必填且非空，本入口最多30000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n素材链接不得在同类或跨类数组中重复。\n参考音频累计不超过30秒；参考视频累计不超过30秒。\n参考音频文件不超过50MB；参考视频文件不超过95MB。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-mini-图生-N13",
+    "target": "H-官转-Sd-2.0-mini-支持人脸",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [
+        12
+      ],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 15,
+      "minImages": 1,
+      "promptMax": 5000,
+      "audioRequires": "visual"
+    },
+    "cost": {
+      "480p": "0.6",
+      "720p": "0.75"
+    },
+    "price": {
+      "480p": "0.78",
+      "720p": "0.975"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 0.78) : tier(\"720p\", u(\"requests\") * 0.975)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–15秒（整数），不支持12秒，默认5秒。\n分辨率：480p / 720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：图生及素材参考生成，至少需要1张参考图。\n素材上限：图片9张、音频3段、视频3段，合计最多15项。\n提示词：必填且非空，本入口最多5000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n参考音频必须搭配图片或视频。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-fast-图生-N13",
+    "target": "H-官转-官转-Sd-2.0-fast-支持人脸",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [
+        12
+      ],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 15,
+      "minImages": 1,
+      "promptMax": 15000,
+      "audioRequires": "visual"
+    },
+    "cost": {
+      "480p": "0.65",
+      "720p": "0.9"
+    },
+    "price": {
+      "480p": "0.845",
+      "720p": "1.17"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 0.845) : tier(\"720p\", u(\"requests\") * 1.17)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–15秒（整数），不支持12秒，默认5秒。\n分辨率：480p / 720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：图生及素材参考生成，至少需要1张参考图。\n素材上限：图片9张、音频3段、视频3段，合计最多15项。\n提示词：必填且非空，本入口最多15000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n参考音频必须搭配图片或视频。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-图生-N13",
+    "target": "H-官转-Sd-2.0-满血-支持人脸",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [
+        12
+      ],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 15,
+      "minImages": 1,
+      "promptMax": 5000,
+      "audioRequires": "visual"
+    },
+    "cost": {
+      "480p": "1.2",
+      "720p": "1.8"
+    },
+    "price": {
+      "480p": "1.56",
+      "720p": "2.34"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"requests\") * 1.56) : tier(\"720p\", u(\"requests\") * 2.34)",
+    "description": "按次计费：每次生成一条视频，支持时长内同价；不同分辨率按对应价格档计费。\n输出时长：4–15秒（整数），不支持12秒，默认5秒。\n分辨率：480p / 720p，默认720p。\n画面比例：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16。\n生成方式：图生及素材参考生成，至少需要1张参考图。\n素材上限：图片9张、音频3段、视频3段，合计最多15项。\n提示词：必填且非空，本入口最多5000字符。\n素材传参：images / audios / videos 为HTTPS直链字符串数组，无素材时省略对应数组。\n参考音频必须搭配图片或视频。",
+    "group": "video_value",
+    "canvas_category": "special"
+  }
+]
