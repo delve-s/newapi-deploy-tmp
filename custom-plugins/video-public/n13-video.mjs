@@ -207,7 +207,8 @@ function normalizeRequest(req, model, spec) {
   const raw = req.seconds === undefined ? (req.duration === undefined ? 5 : req.duration) : req.seconds;
   const seconds = Number(raw);
   if (!["string","number"].includes(typeof raw) || !Number.isInteger(seconds) || seconds < spec.min || seconds > spec.max || spec.exclude.includes(seconds)) throw new Error("duration is not supported by the selected model");
-  const resolution = req.resolution === undefined ? "720p" : text(req.resolution).toLowerCase();
+  const requestedResolution = req.resolution === undefined ? "720p" : text(req.resolution).toLowerCase();
+  const resolution = requestedResolution === "2160p" ? "4k" : requestedResolution;
   if (!spec.resolutions.includes(resolution)) throw new Error("resolution is not supported by the selected model");
   if (req.ratio !== undefined && req.aspect_ratio !== undefined && req.ratio !== req.aspect_ratio) throw new Error("ratio and aspect_ratio conflict");
   const ratio = req.ratio === undefined ? (req.aspect_ratio === undefined ? "16:9" : req.aspect_ratio) : req.ratio;

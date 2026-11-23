@@ -123,7 +123,7 @@
       "expected_active_version": "1.1.1",
       "expected_active_sha256": "5a80412da8f17d26a76822ba0594ae5f461a266e6e1d0a062d780b57cf45359d",
       "version": "1.2.0",
-      "sha256": "2a69c3dcfd136963f158ae838b92aeae6c36939b39edad4ad4e468120b5e1007",
+      "sha256": "0e4618dc72b4b2373d34cac16bb268663ddc015a347bf719433300499b9d0520",
       "metadata_sha256": "7695bae263c89ddb009b1276391ea8bd412b653983d4a713b5eebfb5b58bb68f",
       "hooks_sha256": {
         "buildContentRequest": "28de5027d6e45035ca1864de73417fd2b74535976522d658501e344f9d99ced8",

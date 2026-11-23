@@ -70,7 +70,7 @@ try:
   assert model['protocol']=='n14-video' and model['price_currency']=='credits' and model['price_configured']
   for resolution,price in item['price'].items():
    tier=next(t for t in tiers if t['channel_model_id']==model['id'] and t['resolution']==resolution)
-   assert json.loads(tier['selector_json'])=={'vquality':resolution}
+   assert json.loads(tier['selector_json'])=={'vquality':'2160p' if resolution=='4k' else resolution}
    assert tier['unit_price_microcredits']==int(m.decimal.Decimal(price)*1000000)
  with contextlib.redirect_stdout(io.StringIO()):m.rollback(backup)
  recovered=m.snap();rc=m.canvas_snap()

@@ -105,3 +105,9 @@ test('4k stays in the public resolution field without loosening other metadata f
     assert.equal(plugin.protocols.openai_video.render({},task).resolution,undefined);
   }
 });
+
+test('canvas canonical 2160p uses the upstream 4k tier and one-task price facts', () => {
+  const ctx=request('Seedance2.0-标准-N13',{resolution:'2160p'});
+  assert.equal(plugin.buildSubmitRequest(ctx).body.resolution,'4k');
+  assert.deepEqual(plugin.extractUsage(ctx),{requests:1,resolution:'4k'});
+});
