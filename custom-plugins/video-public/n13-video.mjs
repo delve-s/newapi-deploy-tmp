@@ -3,16 +3,169 @@ for (const variant of ["fast", "mini"]) for (const resolution of ["480p", "720p"
   mapping["Seedance2.0-" + variant + "-" + resolution + "-N13"] = "全能2.0-" + variant + "-" + resolution;
 mapping["Seedance2.0-720p-N13"] = "全能2.0-720p";
 mapping["Seedance2.5-720p-N13"] = "全能2.5-720p";
+const requestSpecs = {
+  "H-特M-Sd2.0-mini-按条": {
+    "resolutions": [
+      "720p"
+    ],
+    "min": 4,
+    "max": 15,
+    "exclude": [],
+    "images": 9,
+    "audios": 3,
+    "videos": 3,
+    "total": 12,
+    "minImages": 0,
+    "promptMax": 5000,
+    "audioRequires": "image"
+  },
+  "H-特M-Sd2.0-fast-按条": {
+    "resolutions": [
+      "480p",
+      "720p"
+    ],
+    "min": 4,
+    "max": 15,
+    "exclude": [],
+    "images": 9,
+    "audios": 3,
+    "videos": 3,
+    "total": 12,
+    "minImages": 0,
+    "promptMax": 5000,
+    "audioRequires": "image"
+  },
+  "H-特M-Sd2.0-满血-按条": {
+    "resolutions": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+    ],
+    "min": 4,
+    "max": 15,
+    "exclude": [],
+    "images": 9,
+    "audios": 3,
+    "videos": 3,
+    "total": 12,
+    "minImages": 0,
+    "promptMax": 5000,
+    "audioRequires": "image"
+  },
+  "H-特M-Sd2.5-全参-按条": {
+    "resolutions": [
+      "480p",
+      "720p"
+    ],
+    "min": 5,
+    "max": 30,
+    "exclude": [],
+    "images": 30,
+    "audios": 10,
+    "videos": 10,
+    "total": 50,
+    "minImages": 0,
+    "promptMax": 5000,
+    "audioRequires": "visual"
+  },
+  "X-sd2.5-无限并发版-满血满参": {
+    "resolutions": [
+      "480p",
+      "720p"
+    ],
+    "min": 4,
+    "max": 30,
+    "exclude": [],
+    "images": 30,
+    "audios": 10,
+    "videos": 10,
+    "total": 50,
+    "minImages": 0,
+    "promptMax": 30000,
+    "audioRequires": ""
+  },
+  "H-官转-Sd-2.0-mini-支持人脸": {
+    "resolutions": [
+      "480p",
+      "720p"
+    ],
+    "min": 4,
+    "max": 15,
+    "exclude": [
+      12
+    ],
+    "images": 9,
+    "audios": 3,
+    "videos": 3,
+    "total": 15,
+    "minImages": 1,
+    "promptMax": 5000,
+    "audioRequires": "visual"
+  },
+  "H-官转-官转-Sd-2.0-fast-支持人脸": {
+    "resolutions": [
+      "480p",
+      "720p"
+    ],
+    "min": 4,
+    "max": 15,
+    "exclude": [
+      12
+    ],
+    "images": 9,
+    "audios": 3,
+    "videos": 3,
+    "total": 15,
+    "minImages": 1,
+    "promptMax": 15000,
+    "audioRequires": "visual"
+  },
+  "H-官转-Sd-2.0-满血-支持人脸": {
+    "resolutions": [
+      "480p",
+      "720p"
+    ],
+    "min": 4,
+    "max": 15,
+    "exclude": [
+      12
+    ],
+    "images": 9,
+    "audios": 3,
+    "videos": 3,
+    "total": 15,
+    "minImages": 1,
+    "promptMax": 5000,
+    "audioRequires": "visual"
+  }
+};
+const requestAliases = {
+  "Seedance2.0-mini-标准-N13": "H-特M-Sd2.0-mini-按条",
+  "Seedance2.0-fast-标准-N13": "H-特M-Sd2.0-fast-按条",
+  "Seedance2.0-标准-N13": "H-特M-Sd2.0-满血-按条",
+  "Seedance2.5-标准-N13": "H-特M-Sd2.5-全参-按条",
+  "Seedance2.5-扩展-N13": "X-sd2.5-无限并发版-满血满参",
+  "Seedance2.0-mini-图生-N13": "H-官转-Sd-2.0-mini-支持人脸",
+  "Seedance2.0-fast-图生-N13": "H-官转-官转-Sd-2.0-fast-支持人脸",
+  "Seedance2.0-图生-N13": "H-官转-Sd-2.0-满血-支持人脸"
+};
+Object.assign(mapping, requestAliases);
+const requestUsageSchema = resolutions => ({
+  requests: {type:"number", unit:"count", unitLabel:{en:"video",zh:"条"}, description:{en:"Video generation unit price",zh:"视频生成单价"}},
+  resolution: {enum:resolutions,description:{en:"Output video resolution",zh:"输出视频分辨率"}}
+});
 const ratios = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 export const meta = {
   apiVersion: 1, key: "n13-video", name: "N13 视频", icon: "text:N13",
   description: { en: "N13 video task adapter", zh: "N13 视频任务接口" },
-  version: "1.1.2", author: { name: "DelveSoul" },
+  version: "1.2.0", author: { name: "DelveSoul" },
   models: Object.keys(mapping).concat(Object.values(mapping)),
   fetchMode: "per_task", upstreams: ["vendor", "new_api"], baseUrl: "https://xdfd22.top",
   protocols: ["openai_video"],
+  usageProfiles: Object.keys(requestSpecs).map(target => ({models:[target,...Object.keys(requestAliases).filter(alias => requestAliases[alias] === target)],schema:requestUsageSchema(requestSpecs[target].resolutions)})),
   usageSchema: {
-    seconds: { type: "number", unit: "second", description: { en: "Video duration", zh: "视频时长" } },
+    seconds: { type: "number", unit: "second", description: { en: "Video generation unit price", zh: "视频生成单价" } },
     resolution: { enum: ["480p", "720p"], description: { en: "Resolution", zh: "分辨率" } }
   }
 };
@@ -23,6 +176,7 @@ function unwrap(body) { return body && body.data && typeof body.data === "object
 function normalize(req, model) {
   model = mapping[model] || model;
   if (!Object.values(mapping).includes(model)) throw new Error("unsupported N13 model");
+  if (requestSpecs[model]) return normalizeRequest(req, model, requestSpecs[model]);
   if (!req || typeof req !== "object" || Array.isArray(req)) throw new Error("request must be an object");
   if (!text(req.prompt)) throw new Error("prompt is required");
   if (req.n !== undefined && Number(req.n) !== 1) throw new Error("one video per request required");
@@ -45,6 +199,43 @@ function normalize(req, model) {
   }
   return out;
 }
+function normalizeRequest(req, model, spec) {
+  if (!req || typeof req !== "object" || Array.isArray(req)) throw new Error("request must be an object");
+  if (typeof req.prompt !== "string" || !req.prompt.trim() || req.prompt.length > spec.promptMax) throw new Error("prompt must be nonempty and within the selected model character limit");
+  if (req.n !== undefined && (typeof req.n === "boolean" || !["string","number"].includes(typeof req.n) || Number(req.n) !== 1)) throw new Error("one video per request required");
+  if (req.seconds !== undefined && req.duration !== undefined && Number(req.seconds) !== Number(req.duration)) throw new Error("seconds and duration conflict");
+  const raw = req.seconds === undefined ? (req.duration === undefined ? 5 : req.duration) : req.seconds;
+  const seconds = Number(raw);
+  if (!["string","number"].includes(typeof raw) || !Number.isInteger(seconds) || seconds < spec.min || seconds > spec.max || spec.exclude.includes(seconds)) throw new Error("duration is not supported by the selected model");
+  const resolution = req.resolution === undefined ? "720p" : text(req.resolution).toLowerCase();
+  if (!spec.resolutions.includes(resolution)) throw new Error("resolution is not supported by the selected model");
+  if (req.ratio !== undefined && req.aspect_ratio !== undefined && req.ratio !== req.aspect_ratio) throw new Error("ratio and aspect_ratio conflict");
+  const ratio = req.ratio === undefined ? (req.aspect_ratio === undefined ? "16:9" : req.aspect_ratio) : req.ratio;
+  if (!ratios.includes(ratio)) throw new Error("unsupported ratio");
+  if (req.content || req.image || req.input_reference) throw new Error("use HTTPS URL arrays: images, videos, audios");
+  const out = {model,prompt:req.prompt,seconds,resolution,ratio};
+  let total = 0;
+  const seen = new Set();
+  for (const key of ["images","audios","videos"]) {
+    const value = req[key];
+    if (value === undefined) continue;
+    if (!Array.isArray(value) || value.length > spec[key]) throw new Error("too many or invalid " + key);
+    for (const url of value) {
+      if (typeof url !== "string" || !/^https:\/\/[^\s/?#:@]+(?::[0-9]{1,5})?\/[^\s]*$/.test(url)) throw new Error("invalid " + key + " HTTPS URL array");
+      if (seen.has(url)) throw new Error("reference URLs must be unique");
+      seen.add(url);
+    }
+    total += value.length;
+    if (value.length) out[key] = value.slice();
+  }
+  if (total > spec.total) throw new Error("total reference count exceeds the selected model limit");
+  if ((out.images || []).length < spec.minImages) throw new Error("at least one reference image is required");
+  if ((out.audios || []).length && spec.audioRequires) {
+    const hasImage = (out.images || []).length > 0, hasVideo = (out.videos || []).length > 0;
+    if (!hasImage && (spec.audioRequires === "image" || !hasVideo)) throw new Error("audio references require " + (spec.audioRequires === "image" ? "a reference image" : "a reference image or video"));
+  }
+  return out;
+}
 export function buildSubmitRequest(ctx) {
   if (ctx.action === "remix" || (ctx.files || []).length) throw new Error("use HTTPS reference URLs for a new video");
   return { url: base(ctx) + "/v1/videos", method: "POST", headers: Object.assign(auth(ctx), { "Content-Type": "application/json" }), body: normalize(ctx.requestBody, text(ctx.upstreamModel || ctx.model)) };
@@ -57,7 +248,7 @@ export function parseSubmitResponse(ctx, resp) {
 export function extractUsage(ctx) {
   if (ctx.usagePurpose === "billing_ratios") return null;
   const b = normalize(ctx.requestBody, text(ctx.upstreamModel || ctx.model));
-  return { seconds: b.seconds, resolution: b.resolution };
+  return requestSpecs[b.model] ? {requests:1,resolution:b.resolution} : { seconds: b.seconds, resolution: b.resolution };
 }
 export function buildQueryRequest(ctx) {
   return { url: base(ctx) + "/v1/tasks/" + encodeURIComponent(ctx.taskId), method: "GET", headers: auth(ctx) };
