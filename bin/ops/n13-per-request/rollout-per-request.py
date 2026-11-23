@@ -148,7 +148,7 @@ def main():
         sql+="UPDATE options SET value="+jb(updated)+" WHERE key="+lit(key)+";"
     for item in CATALOG:
         tags='视频,N13,按次计费,'+('sd2.5' if '2.5' in item['alias'] else 'sd2.0')
-        sql+="INSERT INTO models(model_name,description,icon,tags,vendor_id,endpoints,status,sync_official,created_time,updated_time,name_rule) VALUES ("+lit(item['alias'])+','+lit(item['description'])+",'Doubao.Color',"+lit(tags)+",0,'{\"openai-video\":{\"path\":\"/v1/videos\",\"method\":\"POST\"}}',1,false,extract(epoch from now())::bigint,extract(epoch from now())::bigint,0);"
+        sql+="INSERT INTO models(model_name,description,icon,tags,vendor_id,endpoints,status,sync_official,created_time,updated_time,name_rule) VALUES ("+lit(item['alias'])+','+lit(item['description'])+",'Doubao.Color',"+lit(tags)+",0,'{\"openai-video\":{\"path\":\"/v1/videos\",\"method\":\"POST\"}}',1,0,extract(epoch from now())::bigint,extract(epoch from now())::bigint,0);"
     sql+="SELECT json_build_object('new_channel_id',id) FROM new_n13_channel;COMMIT;"
     (root/'newapi-apply.sql').write_text(sql)
     channel=db(sql)[0]['new_channel_id'];progress.update(stage='newapi_configured',channel_id=channel)
