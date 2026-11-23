@@ -38,6 +38,42 @@ type taskSubmissionTestBilling struct {
 	refunds    int
 }
 
+func TestRespondTaskErrorKeepsProviderDiagnosticsPrivate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  dto.TaskError
+		want string
+	}{
+		{"upstream input rejection", dto.TaskError{Code: "fail_to_fetch_task", Message: `{"error":{"message":"supplier.invalid H-private-model secret-key"}}`, Data: map[string]any{"url": "https://supplier.invalid/private"}, StatusCode: 400}, ""},
+		{"upstream service failure", dto.TaskError{Code: "do_request_failed", Message: "supplier.invalid secret-key", StatusCode: 502}, ""},
+		{"plugin validation diagnostics", dto.TaskError{Code: "plugin_request_invalid", Message: "supplier.invalid H-private-model secret-key", LocalError: true, StatusCode: 400}, ""},
+		{"local argument", dto.TaskError{Code: "invalid_request", Message: "prompt is required", LocalError: true, StatusCode: 400}, "prompt is required"},
+		{"quota", dto.TaskError{Code: "insufficient_user_quota", Message: "insufficient quota", StatusCode: 403}, "insufficient quota"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos", nil)
+			original := tc.err.Message
+			respondTaskError(c, &tc.err)
+			assert.Equal(t, tc.err.StatusCode, recorder.Code)
+			assert.Equal(t, original, tc.err.Message, "internal diagnostics must remain intact")
+			var out dto.TaskError
+			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &out))
+			assert.Equal(t, tc.err.Code, out.Code, "retain the stable gateway error code")
+			assert.Nil(t, out.Data)
+			for _, secret := range []string{"supplier.invalid", "H-private-model", "secret-key"} {
+				assert.NotContains(t, recorder.Body.String(), secret)
+			}
+			if tc.want != "" {
+				assert.Contains(t, out.Message, tc.want)
+			} else {
+				assert.NotEmpty(t, out.Message)
+			}
+		})
+	}
+}
+
 func (b *taskSubmissionTestBilling) Settle(int) error {
 	*b.events = append(*b.events, "settle")
 	if b.onSettle != nil {
