@@ -92,3 +92,16 @@ test('public output keeps supplier model, URLs, errors and prices private', () =
     for(const needle of ['provider-canary','H-特M','private_cost','fee']) assert.ok(!JSON.stringify(out).includes(needle));
   }
 });
+
+test('4k stays in the public resolution field without loosening other metadata filters', () => {
+  for (const resolution of ['480p', '720p', '1080p', '4k']) {
+    const task = {task_id:'task_public',status:'SUCCESS',data:{resolution,size:'4k',ratio:'4k'}};
+    assert.deepEqual(plugin.protocols.openai_video.render({},task),{
+      id:'task_public',object:'video',status:'completed',resolution,
+    });
+  }
+  for (const resolution of ['4k https://provider.invalid/private','provider.invalid','4K-secret','']) {
+    const task = {task_id:'task_public',status:'SUCCESS',data:{resolution}};
+    assert.equal(plugin.protocols.openai_video.render({},task).resolution,undefined);
+  }
+});

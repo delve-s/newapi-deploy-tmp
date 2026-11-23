@@ -303,7 +303,7 @@ export const protocols = { openai_video: {
     }
     for (const key of ["resolution", "size", "ratio"]) {
       const value = d[key];
-      if (typeof value === "string" && /^[0-9]{1,5}(?:[pP]|[xX:][0-9]{1,5})$/.test(value)) out[key] = value;
+      if (typeof value === "string" && (/^[0-9]{1,5}(?:[pP]|[xX:][0-9]{1,5})$/.test(value) || key === "resolution" && value === "4k")) out[key] = value;
     }
     if (task.status === "SUCCESS") {
       // Clients retrieve video through the authenticated content/artifact APIs.
