@@ -277,8 +277,25 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   }
 
   return (
-    <Card className='hover:ring-foreground/20 h-full min-w-0 gap-3 transition-colors'>
-      <CardHeader className='flex flex-row items-start gap-3'>
+    <Card className='hover:ring-foreground/20 relative h-full min-w-0 gap-3 transition-colors'>
+      {officialDiscount && (
+        <div className='pointer-events-none absolute top-0 right-0 size-16 overflow-hidden'>
+          <Badge
+            variant='secondary'
+            className='absolute top-3.5 -right-7 h-5 w-24 rotate-45 rounded-none border-0 bg-rose-500 px-0 py-0 text-[11px] font-semibold text-white shadow-sm'
+            aria-label={t('Price relative to the official list price')}
+            title={t('Price relative to the official list price')}
+          >
+            {officialDiscount}
+          </Badge>
+        </div>
+      )}
+      <CardHeader
+        className={cn(
+          'flex flex-row items-start gap-3',
+          officialDiscount && 'pr-14'
+        )}
+      >
         <div
           aria-hidden
           className='bg-muted/50 flex size-10 shrink-0 items-center justify-center rounded-lg'
@@ -305,23 +322,12 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             </p>
           )}
         </div>
-        <div className='flex shrink-0 flex-col items-end gap-1'>
-          {officialDiscount && (
-            <Badge
-              variant='secondary'
-              aria-label={t('Price relative to the official list price')}
-              title={t('Price relative to the official list price')}
-            >
-              {officialDiscount}
-            </Badge>
-          )}
-          <CopyButton
-            value={props.model.model_name}
-            tooltip={t('Copy model name')}
-            className='size-7'
-            iconClassName='size-3.5'
-          />
-        </div>
+        <CopyButton
+          value={props.model.model_name}
+          tooltip={t('Copy model name')}
+          className='size-7 shrink-0'
+          iconClassName='size-3.5'
+        />
       </CardHeader>
       <CardContent className='flex flex-1 flex-col gap-3'>
         <div className='flex min-w-0 flex-col gap-1.5'>
