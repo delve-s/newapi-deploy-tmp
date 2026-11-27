@@ -1,7 +1,6 @@
 {
   "currency": "CNY",
   "unit": "million_tokens",
-  "usd_to_cny": 7.3,
   "enabled": false,
   "models": [
     {
@@ -14,7 +13,7 @@
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 0.65205479452054793 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 1.0712328767123289 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 0.65205479452054793 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 1.0712328767123289 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 4.7599999999999998 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 7.8200000000000003 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 4.7599999999999998 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 7.8200000000000003 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
           "no_reference_video": 7.82,
@@ -37,7 +36,7 @@
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 1.3260273972602741 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 2.2301369863013702 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 1.3260273972602741 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 2.2301369863013702 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 9.6799999999999997 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 16.280000000000001 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 9.6799999999999997 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 16.280000000000001 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
           "no_reference_video": 16.28,
@@ -60,7 +59,7 @@
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 2.6082191780821917 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 4.2849315068493157 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 2.6082191780821917 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 4.2849315068493157 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 2.8876712328767122 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 4.7506849315068491 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 19.039999999999999 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 31.280000000000001 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 19.039999999999999 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 31.280000000000001 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 21.079999999999998 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 34.680000000000000 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
           "no_reference_video": 31.28,
@@ -87,7 +86,7 @@
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 4.2575342465753421 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 7.0958904109589040 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 4.2575342465753421 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 7.0958904109589040 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 4.6630136986301371 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 7.8054794520547945 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 31.079999999999998 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 51.799999999999997 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 31.079999999999998 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 51.799999999999997 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 34.039999999999999 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 56.979999999999997 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
           "no_reference_video": 51.8,
