@@ -1,0 +1,9 @@
+# Use the verified, fixed gateway runtime (CA roots and wget included).
+# Build the static Linux binary from this module before creating the image.
+ARG RUNTIME_IMAGE
+FROM ${RUNTIME_IMAGE}
+COPY --chmod=0555 n16-safe-upstream /app/n16-safe-upstream
+USER 65532:65532
+WORKDIR /app
+ENTRYPOINT ["/app/n16-safe-upstream"]
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1

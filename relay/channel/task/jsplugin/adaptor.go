@@ -793,7 +793,7 @@ func (a *TaskAdaptor) ParseResponse(c *gin.Context, resp *http.Response, info *r
 			return nil, service.TaskErrorWrapper(err, "plugin_submit_response_invalid", http.StatusBadGateway, common.UpstreamAddresses(c)...)
 		}
 	}
-	pluginState, _ := encodeReturnedPluginState(value)
+	pluginState, _ := encodeReturnedPluginState(value, a.plugin.Meta.RequiredCapabilities...)
 	if len(pluginState) > maxTaskPluginPersistedJSONBytes {
 		logger.LogWarn(c, common.LogText("task plugin %s rejected oversized submit state (%d bytes)", a.plugin.Meta.Key, len(pluginState)))
 		pluginState = nil
@@ -1090,8 +1090,8 @@ func (a *TaskAdaptor) ParseBatchResult(tasks []*model.Task, resp *http.Response,
 		}
 		info := relaycommon.TaskInfo{TaskID: item.TaskID, Status: item.Status, Progress: item.Progress, Reason: item.Reason, Url: item.URL}
 		if item.State != nil {
-			pluginState, marshalErr := common.Marshal(item.State)
-			if marshalErr != nil || len(pluginState) > maxTaskPluginPersistedJSONBytes {
+			pluginState, present := encodeReturnedPluginState(map[string]any{"state": item.State}, a.plugin.Meta.RequiredCapabilities...)
+			if !present || len(pluginState) > maxTaskPluginPersistedJSONBytes {
 				logger.LogWarn(context.Background(), common.LogText("task plugin %s rejected invalid or oversized poll state", a.plugin.Meta.Key))
 			} else {
 				info.PluginState = pluginState
@@ -1166,7 +1166,7 @@ func (a *TaskAdaptor) ParseTaskResult(task *model.Task, resp *http.Response, bod
 		CompletionTokens: positiveInt(parsed.CompletionTokens),
 		TotalTokens:      positiveInt(parsed.TotalTokens),
 	}
-	if pluginState, present := encodeReturnedPluginState(value); present {
+	if pluginState, present := encodeReturnedPluginState(value, a.plugin.Meta.RequiredCapabilities...); present {
 		if len(pluginState) > maxTaskPluginPersistedJSONBytes {
 			logger.LogWarn(context.Background(), common.LogText("task plugin %s rejected oversized poll state (%d bytes)", a.plugin.Meta.Key, len(pluginState)))
 		} else {
@@ -1634,7 +1634,7 @@ func hookHTTPResponse(resp *http.Response) map[string]any {
 	return map[string]any{"status": status, "headers": headers}
 }
 
-func encodeReturnedPluginState(value any) ([]byte, bool) {
+func encodeReturnedPluginState(value any, requiredCapabilities ...string) ([]byte, bool) {
 	object, ok := value.(map[string]any)
 	if !ok {
 		return nil, false
@@ -1646,6 +1646,20 @@ func encodeReturnedPluginState(value any) ([]byte, bool) {
 	data, err := common.Marshal(state)
 	if err != nil {
 		return nil, false
+	}
+	var fields map[string]any
+	if common.Unmarshal(data, &fields) == nil && fields != nil {
+		// Reserved authority is host-derived, never taken from plugin/client data.
+		delete(fields, "_billing_hold_authorized")
+		if slices.Contains(requiredCapabilities, pluginruntime.CapabilityTaskBillingHold) {
+			fields["_billing_hold_authorized"] = true
+		} else {
+			delete(fields, "_billing_hold")
+		}
+		data, err = common.Marshal(fields)
+		if err != nil {
+			return nil, false
+		}
 	}
 	return data, true
 }
