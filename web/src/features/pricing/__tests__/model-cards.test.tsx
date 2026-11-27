@@ -107,6 +107,23 @@ describe('model cards', () => {
     ).toBeVisible()
   })
 
+  it('highlights the minimum per-second price phrase inside a model description', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          model_name: 'Seedance2.0-mini-N16',
+          description: '最低约 ¥0.0751/s 起',
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    const phrase = screen.getByText('最低约 ¥0.0751/s 起')
+    expect(phrase).toBeVisible()
+    expect(phrase).toHaveClass('text-primary')
+    expect(phrase).toHaveClass('text-[15px]')
+    expect(phrase).toHaveClass('font-semibold')
+  })
+
   it.each(['视频', '0折', '10折', '3.4折,4.4折'])(
     'does not advertise an official discount for absent, invalid or conflicting tags: %s',
     (tags) => {
