@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as plugin from './n16-video.mjs';
+
+const context = (body = {}, model = 'Seedance2.0-mini-N16') => ({
+  model, publicTaskId: 'task_fixture', baseUrl: 'http://n16-safe-upstream:8080', apiKey: 'fixture-key',
+  requestBody: { prompt: 'A quiet scene', ...body },
+});
+
+test('normalizes three reference types and preserves public model identity', () => {
+  const ctx = context({ images: ['https://media.invalid/image.png'], videos: ['https://media.invalid/video.mp4'], audios: ['https://media.invalid/audio.mp3'], generate_audio: false });
+  const out = plugin.buildSubmitRequest(ctx);
+  assert.equal(out.body.model, 'sd_2.0_mini_discount');
+  assert.deepEqual(out.body.reference_videos, ['https://media.invalid/video.mp4']);
+  assert.deepEqual(out.body.reference_audios, ['https://media.invalid/audio.mp3']);
+  assert.equal(out.body.generate_audio, false);
+  assert.equal(out.headers['X-Video-Submit-ID'], 'task_fixture');
+  assert.equal(out.url, 'http://n16-safe-upstream:8080/internal/v1/videos');
+  assert.equal(plugin.extractUsage(ctx).has_reference_video, 'yes');
+  assert.equal(plugin.extractUsage(ctx).resolution, '720p');
+  assert.ok(plugin.extractUsage(ctx).output_tokens > 0);
+});
+
+test('content and keyframe roles reach the equivalent V2 fields', () => {
+  const ctx = context({ prompt: undefined, content: [{ type:'text', text:'Scene' }, {type:'image_url',role:'first_frame',image_url:{url:'https://media.invalid/first.png'}}] });
+  const out = plugin.buildSubmitRequest(ctx);
+  assert.deepEqual(out.body.first_image, ['https://media.invalid/first.png']);
+  assert.equal(plugin.extractUsage(ctx).has_reference_video, 'no');
+  assert.equal(out.body.prompt, 'Scene');
+});
+
+test('rejects unpriced modes, ambiguous payloads and quantity bypasses before submission', () => {
+  for (const body of [
+    {duration:0}, {duration:16}, {duration:true}, {seconds:5,duration:6}, {resolution:'4k'},
+    {draft:true}, {frames:999999999}, {parameters:{duration:999999}}, {metadata:{resolution:'4k'}},
+    {return_last_frame:true},
+    {omni_reference_task_type:'edit'}, {omni_reference_task_type:'extend'},
+    {images:['assetId://private-supplier-asset']}, {images:['http://127.0.0.1/image']},
+    {images:['https://user:pass@media.invalid/image']}, {audios:['https://media.invalid/audio']},
+    {content:[],images:['https://media.invalid/image']}, {first_image:['https://media.invalid/first'],images:['https://media.invalid/ref']},
+  ]) assert.throws(() => plugin.buildSubmitRequest(context(body)), undefined, JSON.stringify(body));
+  assert.throws(() => plugin.buildSubmitRequest({...context(), baseUrl:'https://real-supplier.invalid'}));
+});
+
+test('auto duration reserves the model ceiling and 2.5 uses its own supported dimensions', () => {
+  assert.deepEqual(plugin.extractUsage(context({duration:-1})),plugin.extractUsage(context({duration:15})));
+  assert.ok(plugin.extractUsage(context({duration:-1,resolution:'1080p'},'Seedance2.5-N16')).output_tokens > plugin.extractUsage(context()).output_tokens);
+});
+
+test('settles only measured final billing tokens and keeps missing usage pending', () => {
+  const ctx = {...context(), state:{request:{duration:5}}};
+  for (const usage of [{usage:{total_tokens:194400}},{'usage.total_tokens':194400},{totalTokens:194400},{officialResult:{usage:{completion_tokens:194400}}}]) {
+    const body={status:'completed',video_url:'https://supplier.invalid/video',...usage};
+    const result=plugin.parseTaskResult(ctx,body);
+    assert.equal(result.status,'SUCCESS');
+    assert.deepEqual(plugin.extractUsageOnComplete(ctx,result,body),{output_tokens:194400});
+  }
+  for (const usage of [{},{'usage.total_tokens':[]},{totalTokens:-1},{totalTokens:0},{totalTokens:'194400'},{totalTokens:Infinity},{totalTokens:1.5},{totalTokens:2147483648}]) {
+    const body={status:'completed',video_url:'https://supplier.invalid/video',amount:0.2,...usage};
+    assert.equal(plugin.parseTaskResult(ctx,body).status,'IN_PROGRESS');
+    assert.throws(()=>plugin.extractUsageOnComplete(ctx,{status:'SUCCESS'},body));
+  }
+  assert.equal(plugin.parseTaskResult(ctx,{status:'surprise'}).status,'UNKNOWN');
+});
+
+test('uses authoritative completion tokens without confusing input-inclusive totals or placeholders', () => {
+  for(const usage of [
+    {usage:{prompt_tokens:100,completion_tokens:194400,total_tokens:194500}},
+    {totalTokens:194400,'usage.total_tokens':[]},
+    {officialResult:{usage:{completion_tokens:194400,total_tokens:194500}}},
+    {usage:{completion_tokens:194400},totalTokens:999999},
+  ]) {
+    const body={status:'completed',video_url:'https://media.invalid/video',...usage};
+    const result=plugin.parseTaskResult(context(),body);
+    assert.equal(result.status,'SUCCESS');
+    assert.deepEqual(plugin.extractUsageOnComplete(context(),result,body),{output_tokens:194400});
+  }
+  const conflicting={status:'completed',video_url:'https://media.invalid/video',usage:{completion_tokens:194400},officialResult:{usage:{completion_tokens:200000}}};
+  assert.equal(plugin.parseTaskResult(context(),conflicting).status,'IN_PROGRESS');
+});
+
+test('public query and errors never expose supplier URLs, task IDs, amount or diagnostics', () => {
+  const task={task_id:'task_public',status:'SUCCESS',properties:{origin_model_name:'Seedance2.0-mini-N16'},data:{id:'supplier-private',status:'completed',totalTokens:194400,video_url:'https://supplier.invalid/result',amount:0.76,error:'upstream balance 123'}};
+  const reply=plugin.protocols.openai_video.render(context(),task);
+  assert.equal(reply.id,'task_public');
+  assert.equal(reply.model,'Seedance2.0-mini-N16');
+  assert.equal(reply.usage.total_tokens,194400);
+  assert.equal(reply.url,'/v1/videos/task_public/content');
+  for (const value of ['supplier.invalid','supplier-private','0.76','upstream balance']) assert.ok(!JSON.stringify(reply).includes(value));
+  assert.ok(!JSON.stringify(plugin.protocols.openai_video.render(context(),{...task,status:'FAILURE'})).includes('upstream balance'));
+  assert.equal(plugin.buildContentRequest({artifactKey:'video',data:task.data,clientRequest:{method:'HEAD'}}).credentialless,true);
+});
+
+test('staged and uncertain jobs hold billing privately and definitive outcomes release it', () => {
+  const ctx=context();
+  assert.deepEqual(plugin.meta.requiredCapabilities,['task-billing-hold@1']);
+  assert.equal(plugin.parseSubmitResponse(ctx,{body:{id:'task_fixture'}}).state._billing_hold,true);
+  assert.equal(plugin.parseTaskResult(ctx,{status:'processing',reconciliation_required:true}).state._billing_hold,true);
+  assert.equal(plugin.parseTaskResult(ctx,{status:'completed',video_url:'https://media.invalid/video'}).state._billing_hold,true);
+  assert.equal(plugin.parseTaskResult(ctx,{status:'failed'}).state._billing_hold,false);
+  const value={status:'completed',totalTokens:194400,video_url:'https://media.invalid/video'};
+  assert.equal(plugin.parseTaskResult(ctx,value).state._billing_hold,false);
+  const reply=plugin.protocols.openai_video.render(ctx,{task_id:'task_fixture',status:'IN_PROGRESS',data:value,properties:{origin_model_name:ctx.model}});
+  assert.ok(!JSON.stringify(reply).includes('hold'));
+});
+
+test('token profiles and sale catalogue use the intended public discount and stable group', () => {
+  const catalog=JSON.parse(fs.readFileSync(new URL('./n16-catalog.json',import.meta.url),'utf8'));
+  assert.equal(catalog.models.length,4);
+  const mini=catalog.models.find(x=>x.model==='Seedance2.0-mini-N16');
+  assert.equal(mini.discount,0.34);
+  assert.equal(mini.prices_cny_per_million['720p'].no_reference_video,7.82);
+  assert.equal(mini.prices_cny_per_million['720p'].with_reference_video,4.76);
+  for(const m of catalog.models) {
+    assert.deepEqual(m.groups,['video_stable']);
+    assert.ok(m.tags.includes({'0.34':'3.4折','0.44':'4.4折','0.68':'6.8折','0.74':'7.4折'}[m.discount]));
+    assert.ok(m.expression.includes('/ 1000000'));
+    assert.ok(!/second|duration|cost|procurement/.test(m.expression));
+  }
+  const metadata=JSON.stringify(plugin.meta);
+  for(const marker of ['globalaiopc','aizfw','zcbservice','sd_2.0_mini_discount']) assert.ok(!metadata.includes(marker));
+});

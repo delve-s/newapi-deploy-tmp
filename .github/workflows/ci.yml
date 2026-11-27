@@ -68,6 +68,12 @@ jobs:
       - name: Test root, relaykit, and tokenkit modules
         run: make test
 
+      - name: Verify N16 plugin and private submission boundary
+        run: |
+          node --test custom-plugins/video-public/n16-video.test.mjs
+          cd custom-plugins/n16-safe-upstream
+          go test -race ./... -count=1 -timeout 180s
+
   frontend:
     name: Frontend typecheck and test
     if: github.event.action != 'closed' || github.event.pull_request.merged == true

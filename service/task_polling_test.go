@@ -3,8 +3,10 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -18,8 +20,12 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/bytedance/gopkg/util/gopool"
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 type taskPollingFetchAdaptor struct {
@@ -852,6 +858,131 @@ func TestSweepTimedOutTasksHonorsRefundRolloutBoundary(t *testing.T) {
 	assert.Equal(t, "Task timed out", reloadedModern.FailReason)
 	assert.Equal(t, initialQuota+modernTaskQuota, getUserQuota(t, userID))
 	assert.Equal(t, int64(1), countLogs(t))
+}
+
+func TestBillingHoldPreservesUncertainReservationWithoutChangingOrdinaryRefunds(t *testing.T) {
+	truncate(t)
+	const userID, initialQuota, taskQuota = 408, 10000, 1200
+	seedUser(t, userID, initialQuota)
+	previousTimeout, previousFailures := constant.TaskTimeoutMinutes, constant.TaskPollMaxFailures
+	constant.TaskTimeoutMinutes, constant.TaskPollMaxFailures = 1, 1
+	t.Cleanup(func() { constant.TaskTimeoutMinutes, constant.TaskPollMaxFailures = previousTimeout, previousFailures })
+	for i := range 105 {
+		held := makeTask(userID, 0, taskQuota, 0, BillingSourceWallet, 0)
+		held.TaskID = fmt.Sprintf("held_%d", i)
+		held.SubmitTime = time.Now().Add(-2 * time.Hour).Unix()
+		held.PrivateData.PluginState = []byte(`{"_billing_hold":true,"_billing_hold_authorized":true}`)
+		require.NoError(t, model.DB.Create(held).Error)
+	}
+	ordinary := makeTask(userID, 0, taskQuota, 0, BillingSourceWallet, 0)
+	ordinary.TaskID = "ordinary_after_held"
+	ordinary.SubmitTime = time.Now().Add(-time.Hour).Unix()
+	require.NoError(t, model.DB.Create(ordinary).Error)
+	sweepTimedOutTasks(context.Background())
+	var tasks []model.Task
+	require.NoError(t, model.DB.Order("id").Find(&tasks).Error)
+	for _, task := range tasks[:105] {
+		assert.NotEqual(t, model.TaskStatusFailure, task.Status)
+		assert.Equal(t, taskQuota, task.Quota)
+	}
+	assert.EqualValues(t, model.TaskStatusFailure, tasks[105].Status)
+	assert.Equal(t, initialQuota+taskQuota, getUserQuota(t, userID))
+	held := tasks[0]
+	adaptor := &taskPollingFetchAdaptor{}
+	require.NoError(t, recordPollFailure(context.Background(), adaptor, &held, held.Status, pollClassTransient, 503, ""))
+	require.NoError(t, failTaskFromPoll(context.Background(), adaptor, &held, held.Status, "Upstream task not found"))
+	var reloaded model.Task
+	require.NoError(t, model.DB.First(&reloaded, held.ID).Error)
+	assert.NotEqual(t, model.TaskStatusFailure, reloaded.Status)
+	assert.Equal(t, taskQuota, reloaded.Quota)
+	assert.Equal(t, initialQuota+taskQuota, getUserQuota(t, userID))
+}
+
+func TestPollingRotatesPastHeldTasks(t *testing.T) {
+	truncate(t)
+	first := makeTask(1, 0, 1200, 0, BillingSourceWallet, 0)
+	first.TaskID = "first_held"
+	first.PrivateData.PluginState = []byte(`{"_billing_hold":true,"_billing_hold_authorized":true}`)
+	second := makeTask(1, 0, 1200, 0, BillingSourceWallet, 0)
+	second.TaskID = "second_ordinary"
+	require.NoError(t, model.DB.Create(first).Error)
+	require.NoError(t, model.DB.Create(second).Error)
+	taskPollCursor.Store(0)
+	t.Cleanup(func() { taskPollCursor.Store(0) })
+	a := nextPollingTasks(1)
+	require.Len(t, a, 1)
+	assert.Equal(t, first.ID, a[0].ID)
+	b := nextPollingTasks(1)
+	require.Len(t, b, 1)
+	assert.Equal(t, second.ID, b[0].ID)
+	c := nextPollingTasks(1)
+	require.Len(t, c, 1)
+	assert.Equal(t, first.ID, c[0].ID)
+}
+
+func TestBillingHoldDatabaseMatrix(t *testing.T) {
+	path := os.Getenv("N16_TEST_DATABASES")
+	if path == "" {
+		t.Skip("isolated SQLite/MySQL/PostgreSQL credentials file required")
+	}
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var targets []struct{ Driver, DSN string }
+	require.NoError(t, common.Unmarshal(raw, &targets))
+	require.Len(t, targets, 3)
+	previous := model.DB
+	t.Cleanup(func() { model.DB = previous })
+	for _, target := range targets {
+		t.Run(target.Driver, func(t *testing.T) {
+			var dialect gorm.Dialector
+			switch target.Driver {
+			case "sqlite":
+				dialect = sqlite.Open(target.DSN)
+			case "mysql":
+				dialect = mysql.Open(target.DSN)
+			case "postgres":
+				dialect = postgres.Open(target.DSN)
+			default:
+				t.Fatal("unsupported test dialect")
+			}
+			db, openErr := gorm.Open(dialect, &gorm.Config{})
+			if openErr != nil {
+				t.Fatal("isolated database connection failed")
+			}
+			conn, openErr := db.DB()
+			require.NoError(t, openErr)
+			defer conn.Close()
+			require.False(t, db.Migrator().HasTable(&model.Task{}), "matrix must use a fresh isolated database")
+			require.NoError(t, db.AutoMigrate(&model.Task{}))
+			model.DB = db
+			now := time.Now().Unix()
+			a := &model.Task{TaskID: "held", Status: model.TaskStatusInProgress, SubmitTime: now - 3600, Quota: 1200}
+			a.PrivateData.PluginState = []byte(`{"_billing_hold":true,"_billing_hold_authorized":true}`)
+			b := &model.Task{TaskID: "ordinary", Status: model.TaskStatusInProgress, SubmitTime: now - 3600, Quota: 1200}
+			require.NoError(t, db.Create(a).Error)
+			require.NoError(t, db.Create(b).Error)
+			first := model.GetTimedOutUnfinishedTasks(now, 1, 0)
+			require.Len(t, first, 1)
+			require.True(t, taskBillingHeld(first[0]))
+			next := model.GetTimedOutUnfinishedTasks(now, 1, first[0].ID)
+			require.Len(t, next, 1)
+			require.Equal(t, b.ID, next[0].ID)
+			first[0].PrivateData.PollFailures = 1
+			won, updateErr := first[0].UpdateWithStatus(model.TaskStatusInProgress)
+			require.NoError(t, updateErr)
+			require.True(t, won)
+			var reloaded model.Task
+			require.NoError(t, db.First(&reloaded, a.ID).Error)
+			require.True(t, taskBillingHeld(&reloaded))
+			require.Equal(t, 1200, reloaded.Quota)
+			reloaded.PrivateData.PluginState = []byte(`{"_billing_hold":false,"_billing_hold_authorized":true}`)
+			won, updateErr = reloaded.UpdateWithStatus(model.TaskStatusInProgress)
+			require.NoError(t, updateErr)
+			require.True(t, won)
+			require.NoError(t, db.First(&reloaded, a.ID).Error)
+			require.False(t, taskBillingHeld(&reloaded))
+		})
+	}
 }
 
 // TASK_TIMEOUT_MINUTES defaults to 72 hours, the longest a vendor keeps a

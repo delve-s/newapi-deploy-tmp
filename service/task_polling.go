@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -70,6 +71,31 @@ var GetTaskAdaptorFunc func(platform constant.TaskPlatform) TaskPollingAdaptor
 // state to the request plugins' report hooks (requestplugin.ReportTask).
 var ReportTaskFunc func(task *model.Task)
 
+var taskPollCursor atomic.Int64
+
+// Rotate across all non-terminal tasks, including held receipts. An oldest
+// reconciliation backlog must never monopolize the scheduler's bounded batch.
+func nextPollingTasks(limit int) []*model.Task {
+	if limit <= 0 {
+		return model.GetAllUnFinishSyncTasks(limit)
+	}
+	after := taskPollCursor.Load()
+	tasks := model.GetAllUnFinishSyncTasks(limit, after)
+	if len(tasks) < limit && after > 0 {
+		for _, task := range model.GetAllUnFinishSyncTasks(limit - len(tasks)) {
+			if task.ID <= after {
+				tasks = append(tasks, task)
+			}
+		}
+	}
+	if len(tasks) > 0 {
+		taskPollCursor.Store(tasks[len(tasks)-1].ID)
+	} else {
+		taskPollCursor.Store(0)
+	}
+	return tasks
+}
+
 // reportFinalTask reports a task once, after its final state is stored and
 // settled. A task no instance may report costs nothing.
 func reportFinalTask(task *model.Task) {
@@ -101,7 +127,27 @@ func sweepTimedOutTasks(ctx context.Context) {
 		return
 	}
 	cutoff := time.Now().Unix() - int64(constant.TaskTimeoutMinutes)*60
-	tasks := model.GetTimedOutUnfinishedTasks(cutoff, 100)
+	// Keyset pages keep held tasks from starving ordinary timeout/refund work.
+	var tasks []*model.Task
+	var afterID int64
+	for len(tasks) < 100 && ctx.Err() == nil {
+		page := model.GetTimedOutUnfinishedTasks(cutoff, 100, afterID)
+		if len(page) == 0 {
+			break
+		}
+		for _, candidate := range page {
+			afterID = candidate.ID
+			if !taskBillingHeld(candidate) {
+				tasks = append(tasks, candidate)
+			}
+			if len(tasks) == 100 {
+				break
+			}
+		}
+		if len(page) < 100 {
+			break
+		}
+	}
 	if len(tasks) == 0 {
 		return
 	}
@@ -148,6 +194,20 @@ func sweepTimedOutTasks(ctx context.Context) {
 	}
 }
 
+// _billing_hold is private plugin state, reserved for the explicitly declared
+// task-billing-hold@1 contract. A hold is not a completed charge: polling and
+// operator reconciliation continue, while automatic guesses/refunds stop.
+func taskBillingHeld(task *model.Task) bool {
+	if task == nil || len(task.PrivateData.PluginState) == 0 {
+		return false
+	}
+	var state struct {
+		Hold       bool `json:"_billing_hold"`
+		Authorized bool `json:"_billing_hold_authorized"`
+	}
+	return common.Unmarshal(task.PrivateData.PluginState, &state) == nil && state.Hold && state.Authorized
+}
+
 // TaskPollSummary is the result recorded on an async_task_poll system task row,
 // summarizing one polling pass.
 type TaskPollSummary struct {
@@ -172,7 +232,7 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 
 	common.SysLog(common.LogText("task progress polling started"))
 	sweepTimedOutTasks(ctx)
-	allTasks := model.GetAllUnFinishSyncTasks(constant.TaskQueryLimit)
+	allTasks := nextPollingTasks(constant.TaskQueryLimit)
 	summary.UnfinishedTasks = len(allTasks)
 	platformTask := make(map[constant.TaskPlatform][]*model.Task)
 	for _, t := range allTasks {
@@ -866,6 +926,9 @@ func recordPollFailure(ctx context.Context, adaptor TaskPollingAdaptor, task *mo
 	// TASK_TIMEOUT_MINUTES semantics; the 72h sweep (TASK_TIMEOUT_MINUTES default
 	// 4320) remains the only backstop.
 	giveUp := constant.TaskPollMaxFailures > 0 && task.PrivateData.PollFailures >= constant.TaskPollMaxFailures
+	if taskBillingHeld(task) {
+		giveUp = false
+	}
 	if giveUp || class == pollClassUnrecognized || class == pollClassHookError {
 		// The redacted body is intentionally not persisted to Task.Data on these
 		// paths, and the fail reason of a task that is given up is a fixed
@@ -896,6 +959,11 @@ func recordPollFailureForTasks(ctx context.Context, adaptor TaskPollingAdaptor, 
 }
 
 func failTaskFromPoll(ctx context.Context, adaptor TaskPollingAdaptor, task *model.Task, fromStatus model.TaskStatus, reason string) error {
+	if taskBillingHeld(task) {
+		logger.LogWarn(ctx, "Task billing reconciliation required: task=%s class=poll_failure", task.TaskID)
+		_, err := task.UpdateWithStatus(fromStatus)
+		return err
+	}
 	now := time.Now().Unix()
 	task.Status = model.TaskStatusFailure
 	task.Progress = taskcommon.ProgressComplete

@@ -38,6 +38,23 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestBillingHoldStateRequiresDeclaredHostCapability(t *testing.T) {
+	value := map[string]any{"state": map[string]any{"_billing_hold": true, "_billing_hold_authorized": true, "keep": "opaque"}}
+	for _, allowed := range []bool{false, true} {
+		caps := []string{}
+		if allowed {
+			caps = []string{pluginruntime.CapabilityTaskBillingHold}
+		}
+		raw, present := encodeReturnedPluginState(value, caps...)
+		require.True(t, present)
+		var state map[string]any
+		require.NoError(t, common.Unmarshal(raw, &state))
+		assert.Equal(t, "opaque", state["keep"])
+		assert.Equal(t, allowed, state["_billing_hold_authorized"] == true)
+		assert.Equal(t, allowed, state["_billing_hold"] == true)
+	}
+}
+
 const mockPlugin = `
 export const meta = {
   apiVersion: 1, key: "mock-task", name: "Mock Task", version: "1.0.0",

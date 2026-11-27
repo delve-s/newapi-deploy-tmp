@@ -396,11 +396,15 @@ func TaskGetAllTasks(startIdx int, num int, queryParams SyncTaskQueryParams) []*
 	return tasks
 }
 
-func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
+func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int, afterID ...int64) []*Task {
 	var tasks []*Task
-	err := DB.Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess}).
-		Where("submit_time < ?", cutoffUnix).
-		Order("submit_time").
+	query := DB.Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess}).Where("submit_time < ?", cutoffUnix)
+	if len(afterID) > 0 {
+		query = query.Where("id > ?", afterID[0]).Order("id")
+	} else {
+		query = query.Order("submit_time")
+	}
+	err := query.
 		Limit(limit).
 		Find(&tasks).Error
 	if err != nil {
@@ -409,11 +413,15 @@ func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 	return tasks
 }
 
-func GetAllUnFinishSyncTasks(limit int) []*Task {
+func GetAllUnFinishSyncTasks(limit int, afterID ...int64) []*Task {
 	var tasks []*Task
 	var err error
 	// Upstream progress can reach 100% before the task enters a terminal state.
-	err = DB.Where("status != ?", TaskStatusFailure).Where("status != ?", TaskStatusSuccess).Limit(limit).Order("id").Find(&tasks).Error
+	query := DB.Where("status != ?", TaskStatusFailure).Where("status != ?", TaskStatusSuccess)
+	if len(afterID) > 0 {
+		query = query.Where("id > ?", afterID[0])
+	}
+	err = query.Limit(limit).Order("id").Find(&tasks).Error
 	if err != nil {
 		return nil
 	}

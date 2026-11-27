@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "name": "unknown task state stays unknown",
+      "hook": "parseTaskResult",
+      "args": [
+        {},
+        {
+          "status": "alien"
+        }
+      ],
+      "expected": {
+        "status": "UNKNOWN",
+        "state":{"_billing_hold":true,"reconciliation_required":false}
+      }
+    },
+    {
+      "name": "actual billing tokens",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {},
+        {
+          "status": "SUCCESS"
+        },
+        {
+          "usage": {
+            "total_tokens": 194400
+          }
+        }
+      ],
+      "expected": {
+        "output_tokens": 194400
+      }
+    },
+    {
+      "name": "missing billing tokens cannot settle",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {},
+        {
+          "status": "SUCCESS"
+        },
+        {
+          "amount": 0.1
+        }
+      ],
+      "expectedError": "有效结算用量"
+    },
+    {
+      "name": "private fields absent from failed query",
+      "hook": "protocols",
+      "path": [
+        "openai_video",
+        "render"
+      ],
+      "args": [
+        {
+          "model": "Seedance2.0-mini-N16"
+        },
+        {
+          "task_id": "task_public",
+          "status": "FAILURE",
+          "data": {
+            "error": "private"
+          }
+        }
+      ],
+      "expected": {
+        "id": "task_public",
+        "object": "video",
+        "model": "Seedance2.0-mini-N16",
+        "status": "failed",
+        "error": {
+          "code": "video_generation_failed",
+          "message": "视频生成失败，请检查提示词或素材；持续失败请联系管理员并提供任务编号"
+        }
+      }
+    }
+  ]
+}

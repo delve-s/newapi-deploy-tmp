@@ -88,6 +88,40 @@ afterEach(() => {
 })
 
 describe('model cards', () => {
+  it('shows the configured official discount next to the model name without duplicating it in tags', () => {
+    render(
+      <ModelCard
+        model={pricingModel({ tags: '视频,3.4折' })}
+        onClick={vi.fn()}
+      />
+    )
+    const discount = screen.getByLabelText(
+      'Price relative to the official list price'
+    )
+    expect(discount).toHaveTextContent('3.4折')
+    expect(
+      within(screen.getByRole('group', { name: 'Tags' })).queryByText(/3.4折/)
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Copy model name' })
+    ).toBeVisible()
+  })
+
+  it.each(['视频', '0折', '10折', '3.4折,4.4折'])(
+    'does not advertise an official discount for absent, invalid or conflicting tags: %s',
+    (tags) => {
+      render(
+        <ModelCard
+          model={pricingModel({ model_name: 'Mini-3.4-N16', tags })}
+          onClick={vi.fn()}
+        />
+      )
+      expect(
+        screen.queryByLabelText('Price relative to the official list price')
+      ).not.toBeInTheDocument()
+    }
+  )
+
   it('shows separate generic and image cache prices including a free image cache', () => {
     render(
       <CachedPriceCell

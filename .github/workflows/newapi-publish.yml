@@ -39,6 +39,14 @@ jobs:
             tokenkit/go.sum
       - name: Verify custom plugin contracts
         run: node --test custom-plugins/video-public/public-video.test.mjs
+      - name: Verify N16 billing holds and private submission boundary
+        run: |
+          node --test custom-plugins/video-public/n16-video.test.mjs
+          mkdir -p web/dist
+          touch web/dist/index.html
+          go test ./model ./service ./relay/channel/task/jsplugin ./pkg/jsplugin -count=1 -timeout 180s
+          cd custom-plugins/n16-safe-upstream
+          go test -race ./... -count=1 -timeout 180s
       - name: Verify public video APIs and adjacent behavior
         run: |
           mkdir -p web/dist

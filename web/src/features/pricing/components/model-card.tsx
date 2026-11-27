@@ -21,6 +21,7 @@ import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { getLobeIcon } from '@/lib/lobe-icon'
@@ -66,7 +67,13 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const model = useMemo(() => withBasePricing(props.model), [props.model])
   const isTokenBased = isTokenBasedModel(model)
   const tokenUnitLabel = tokenUnit === 'K' ? '1K' : '1M'
-  const tags = parseTags(props.model.tags)
+  const configuredTags = parseTags(props.model.tags)
+  const discountTags = configuredTags.filter(
+    (tag) => /^[0-9](?:\.\d{1,2})?折$/.test(tag) && Number(tag.slice(0, -1)) > 0
+  )
+  const officialDiscount =
+    discountTags.length === 1 ? discountTags[0] : undefined
+  const tags = configuredTags.filter((tag) => tag !== officialDiscount)
   const groups = props.model.enable_groups || []
   const endpoints = props.model.supported_endpoint_types || []
   const modelIconKey = props.model.icon || props.model.vendor_icon
@@ -298,12 +305,23 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             </p>
           )}
         </div>
-        <CopyButton
-          value={props.model.model_name}
-          tooltip={t('Copy model name')}
-          className='size-7'
-          iconClassName='size-3.5'
-        />
+        <div className='flex shrink-0 flex-col items-end gap-1'>
+          {officialDiscount && (
+            <Badge
+              variant='secondary'
+              aria-label={t('Price relative to the official list price')}
+              title={t('Price relative to the official list price')}
+            >
+              {officialDiscount}
+            </Badge>
+          )}
+          <CopyButton
+            value={props.model.model_name}
+            tooltip={t('Copy model name')}
+            className='size-7'
+            iconClassName='size-3.5'
+          />
+        </div>
       </CardHeader>
       <CardContent className='flex flex-1 flex-col gap-3'>
         <div className='flex min-w-0 flex-col gap-1.5'>
