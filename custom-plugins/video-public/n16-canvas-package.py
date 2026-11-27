@@ -22,7 +22,7 @@ def media(field, kind, role):
 def manifest():
     return {
         'apiVersion': 'yingce.plugin/v2', 'id': 'n16-video', 'name': 'N16 Seedance 视频',
-        'version': '1.0.0', 'author': 'DelveSoul', 'enabled': True,
+        'version': '1.0.1', 'author': 'DelveSoul', 'enabled': True,
         'description': '通过统一视频接口调用N16；素材审核由中转处理，按实际视频Token计费',
         'permissions': ['generation.run', 'media.read'],
         'configuration': {'fields': [{'name': 'apiKey', 'type': 'secret', 'label': 'API Key', 'required': True}]},
@@ -62,6 +62,7 @@ def manifest():
             'response': {
                 'taskId': {'$coalesce': [ref('response.id'), ref('taskId')]},
                 'status': ref('response.status'), 'usage': ref('response.usage'),
+                'videos': ref('response.url'),
                 'message': {'$if': {'condition': {'$eq': [ref('response.status'), 'failed']},
                                    'then': '视频生成失败，请检查素材或联系管理员并提供任务编号', 'else': ''}},
                 'errorPaths': ['error.code'], 'resultEphemeral': True,
@@ -76,7 +77,7 @@ def main():
     value = manifest()
     raw = json.dumps(value, ensure_ascii=False, indent=2)
     (target / 'manifest.json').write_text(raw, encoding='utf-8')
-    text = '# N16 视频协议\n\n调用统一 /v1/videos 接口，保留首尾帧、参考图、视频、音频及音轨开关。\n素材由中转统一上传并审核，画布不再次上传素材库。查询读取实际Token用量，视频由鉴权内容接口下载。\n不包含供应商地址、采购价或密钥。\n'
+    text = '# N16 视频协议\n\n调用统一 /v1/videos 接口，保留首尾帧、参考图、视频、音频及音轨开关。\n素材由中转统一上传并审核，画布不再次上传素材库。查询读取实际Token用量，优先读取成功结果地址，由画布下载持久化；保留鉴权内容接口作为结果端点。\n不包含供应商地址、采购价或密钥。\n'
     with zipfile.ZipFile(target / 'n16-video.yingce-plugin', 'w', zipfile.ZIP_DEFLATED) as package:
         package.writestr('manifest.json', raw)
         package.writestr('README.md', text)
