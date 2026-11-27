@@ -17,7 +17,7 @@ function examples(resolutions) {
   return result;
 }
 export const meta = {
-  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.1.0',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
+  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.1.1',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
   description:{en:'Seedance video generation with an approved media library',zh:'Seedance视频生成与素材库审核'},
   fetchMode:'per_task',upstreams:['vendor'],protocols:['openai_video'],models:Object.keys(specifications),
   usageSchema:schema(['480p','720p','1080p']),usageExamples:examples(['480p','720p','1080p']),
@@ -136,6 +136,21 @@ function videoURL(value) {
   if(!/^https?:\/\//i.test(url))throw new Error('视频结果暂不可用');
   return url;
 }
+function officialVideoURL(value) {
+  const b=unwrap(value),url=b.video_url||b.result_url;
+  // Direct delivery is an N16-only exception. Match the exact Ark media bucket,
+  // never a shared object-storage suffix or a supplier-controlled redirect.
+  if(typeof url!=='string'||url.length>8192)return '';
+  const match=/^https:\/\/ark-acg-cn-beijing\.tos-cn-beijing\.volces\.com(?::443)?\/[a-zA-Z0-9/_.-]+\.mp4(?:\?([^\s#]+))?$/i.exec(url);
+  if(!match||/[\\\s]/.test(url)||/%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(url))return '';
+  const seen=[];
+  for(const part of (match[1]?match[1].split('&'):[])) {
+    const pair=/^(X-Tos-(?:Algorithm|Credential|Date|Expires|Signature|SignedHeaders))=([a-zA-Z0-9._~%+/:=-]+)$/.exec(part);
+    if(!pair||seen.includes(pair[1])||/%(?![0-9a-f]{2})/i.test(pair[2]))return '';
+    seen.push(pair[1]);
+  }
+  return url;
+}
 export function buildSubmitRequest(ctx) {
   if(ctx.action==='remix'||(ctx.files||[]).length)throw new Error('请使用公开素材URL提交');
   const id=string(ctx.publicTaskId);
@@ -186,7 +201,7 @@ export const protocols={openai_video:{
       const tokens=tokensOf(task.data);
       if(!tokens){out.status='in_progress';return out;}
       out.usage={completion_tokens:tokens,total_tokens:tokens};
-      out.url='/v1/videos/'+encodeURIComponent(task.task_id)+'/content';
+      out.url=officialVideoURL(task.data)||'/v1/videos/'+encodeURIComponent(task.task_id)+'/content';
     }
     if(task.status==='FAILURE')out.error={code:'video_generation_failed',message:'视频生成失败，请检查提示词或素材；持续失败请联系管理员并提供任务编号'};
     return out;
