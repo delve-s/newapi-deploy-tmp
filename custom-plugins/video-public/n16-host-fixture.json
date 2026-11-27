@@ -11,7 +11,10 @@
       ],
       "expected": {
         "status": "UNKNOWN",
-        "state":{"_billing_hold":true,"reconciliation_required":false}
+        "state": {
+          "_billing_hold": true,
+          "reconciliation_required": false
+        }
       }
     },
     {
@@ -74,6 +77,146 @@
           "code": "video_generation_failed",
           "message": "视频生成失败，请检查提示词或素材；持续失败请联系管理员并提供任务编号"
         }
+      }
+    },
+    {
+      "name": "approved official media is returned directly",
+      "hook": "protocols",
+      "path": [
+        "openai_video",
+        "render"
+      ],
+      "args": [
+        {
+          "model": "Seedance2.0-mini-N16"
+        },
+        {
+          "task_id": "task_public",
+          "status": "SUCCESS",
+          "data": {
+            "totalTokens": 194400,
+            "video_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4?X-Tos-Credential=fixture%2Fscope&X-Tos-Signature=fixture",
+            "amount": 123,
+            "error": "supplier-canary.invalid",
+            "id": "supplier-private"
+          }
+        }
+      ],
+      "expected": {
+        "id": "task_public",
+        "object": "video",
+        "model": "Seedance2.0-mini-N16",
+        "status": "completed",
+        "usage": {
+          "completion_tokens": 194400,
+          "total_tokens": 194400
+        },
+        "url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4?X-Tos-Credential=fixture%2Fscope&X-Tos-Signature=fixture"
+      }
+    },
+    {
+      "name": "supplier media keeps proxy",
+      "hook": "protocols",
+      "path": [
+        "openai_video",
+        "render"
+      ],
+      "args": [
+        {
+          "model": "Seedance2.0-mini-N16"
+        },
+        {
+          "task_id": "task_public",
+          "status": "SUCCESS",
+          "data": {
+            "totalTokens": 194400,
+            "video_url": "https://supplier-canary.invalid/video.mp4",
+            "amount": 123,
+            "error": "supplier-canary.invalid",
+            "id": "supplier-private"
+          }
+        }
+      ],
+      "expected": {
+        "id": "task_public",
+        "object": "video",
+        "model": "Seedance2.0-mini-N16",
+        "status": "completed",
+        "usage": {
+          "completion_tokens": 194400,
+          "total_tokens": 194400
+        },
+        "url": "/v1/videos/task_public/content"
+      }
+    },
+    {
+      "name": "lookalike official host keeps proxy",
+      "hook": "protocols",
+      "path": [
+        "openai_video",
+        "render"
+      ],
+      "args": [
+        {
+          "model": "Seedance2.0-mini-N16"
+        },
+        {
+          "task_id": "task_public",
+          "status": "SUCCESS",
+          "data": {
+            "totalTokens": 194400,
+            "video_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com.supplier.invalid/video.mp4",
+            "amount": 123,
+            "error": "supplier-canary.invalid",
+            "id": "supplier-private"
+          }
+        }
+      ],
+      "expected": {
+        "id": "task_public",
+        "object": "video",
+        "model": "Seedance2.0-mini-N16",
+        "status": "completed",
+        "usage": {
+          "completion_tokens": 194400,
+          "total_tokens": 194400
+        },
+        "url": "/v1/videos/task_public/content"
+      }
+    },
+    {
+      "name": "unexpected query keeps proxy",
+      "hook": "protocols",
+      "path": [
+        "openai_video",
+        "render"
+      ],
+      "args": [
+        {
+          "model": "Seedance2.0-mini-N16"
+        },
+        {
+          "task_id": "task_public",
+          "status": "SUCCESS",
+          "data": {
+            "totalTokens": 194400,
+            "video_url": "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/video.mp4?redirect=https%3A%2F%2Fsupplier.invalid",
+            "amount": 123,
+            "error": "supplier-canary.invalid",
+            "id": "supplier-private"
+          }
+        }
+      ],
+      "expected": {
+        "id": "task_public",
+        "object": "video",
+        "model": "Seedance2.0-mini-N16",
+        "status": "completed",
+        "usage": {
+          "completion_tokens": 194400,
+          "total_tokens": 194400
+        },
+        "url": "/v1/videos/task_public/content"
       }
     }
   ]

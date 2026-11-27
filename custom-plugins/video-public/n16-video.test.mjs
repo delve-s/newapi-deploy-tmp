@@ -92,6 +92,54 @@ test('public query and errors never expose supplier URLs, task IDs, amount or di
   assert.equal(plugin.buildContentRequest({artifactKey:'video',data:task.data,clientRequest:{method:'HEAD'}}).credentialless,true);
 });
 
+test('successful N16 queries return the approved official video URL intact', () => {
+  const url='https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=fixture%2Fscope&X-Tos-Date=20261127T000000Z&X-Tos-Expires=86400&X-Tos-SignedHeaders=host&X-Tos-Signature=fixture';
+  for(const model of plugin.meta.models) {
+    const task={task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,video_url:url,id:'supplier-private',amount:0.76,error:'private diagnostic'}};
+    const reply=plugin.protocols.openai_video.render(context({},model),task);
+    assert.equal(reply.url,url);
+    assert.equal(reply.model,model);
+    assert.equal(reply.id,'task_public');
+    assert.deepEqual(reply.usage,{completion_tokens:194400,total_tokens:194400});
+    for(const marker of ['supplier-private','amount','private diagnostic'])assert.ok(!JSON.stringify(reply).includes(marker));
+  }
+});
+
+test('unapproved or malformed result URLs retain the existing content proxy', () => {
+  const host='ark-acg-cn-beijing.tos-cn-beijing.volces.com';
+  for(const url of [
+    'https://supplier.invalid/video.mp4',
+    'https://'+host+'.supplier.invalid/video.mp4',
+    'https://supplier.invalid/'+host+'/video.mp4',
+    'https://user:password@'+host+'/video.mp4',
+    'https://'+host+'@supplier.invalid/video.mp4',
+    'https://'+host+':8443/video.mp4',
+    'http://'+host+'/video.mp4',
+    'https://'+host+'/video.mp4#private',
+    'https://'+host+'/video.mp4?source=private-supplier',
+    'https://'+host+'/video.mp4?X-Tos-Signature=ok&redirect=https%3A%2F%2Fsupplier.invalid',
+    'https://'+host+'\\@supplier.invalid/video.mp4',
+    'https://'+host+'/video.mp4\r\nLocation: https://supplier.invalid',
+    'https://'+host+'/video%3Fsupplier.mp4',
+    'https://'+host+'/video.mp4?X-Tos-Signature=bad%0D%0Aheader',
+    null,
+  ]) {
+    const reply=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,video_url:url}});
+    assert.equal(reply.url,'/v1/videos/task_public/content',String(url));
+  }
+});
+
+test('official result delivery does not change pending, failed or missing-usage replies', () => {
+  const data={video_url:'https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4',error:'private supplier balance'};
+  for(const status of ['QUEUED','IN_PROGRESS','FAILURE','SUCCESS']) {
+    const reply=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status,data});
+    assert.equal(reply.url,undefined);
+    assert.ok(!JSON.stringify(reply).includes('private supplier'));
+    if(status==='FAILURE')assert.equal(reply.error.code,'video_generation_failed');
+    if(status==='SUCCESS')assert.equal(reply.status,'in_progress');
+  }
+});
+
 test('staged and uncertain jobs hold billing privately and definitive outcomes release it', () => {
   const ctx=context();
   assert.deepEqual(plugin.meta.requiredCapabilities,['task-billing-hold@1']);
