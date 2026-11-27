@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type TFunction } from 'i18next'
+import type { TFunction } from 'i18next'
 
 import type { TokenUnit } from './types'
 
@@ -38,7 +38,9 @@ export const SORT_OPTIONS = {
 export type SortOption = (typeof SORT_OPTIONS)[keyof typeof SORT_OPTIONS]
 
 /** Catalogue placement only; never used for channel routing or billing. */
-export const GROUP_FEATURED_MODELS: Readonly<Record<string, readonly string[]>> = {
+export const GROUP_FEATURED_MODELS: Readonly<
+  Record<string, readonly string[]>
+> = {
   video_stable: [
     'Seedance2.0-mini-N16',
     'Seedance2.0-fast-N16',
