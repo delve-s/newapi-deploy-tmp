@@ -160,7 +160,7 @@ test('token profiles and sale catalogue use the intended public discount and sta
   assert.equal(mini.discount,0.34);
   assert.equal(mini.prices_cny_per_million['720p'].no_reference_video,7.82);
   assert.equal(mini.prices_cny_per_million['720p'].with_reference_video,4.76);
-  assert.ok(mini.expression.includes('u(\"output_tokens\") * 7.8200000000000003 / 1000000'));
+  assert.ok(mini.expression.includes('u(\"output_tokens\") * 7.82 / 1000000'));
   assert.ok(!mini.expression.includes('1.0712328767123289'));
   for(const m of catalog.models) {
     assert.deepEqual(m.groups,['video_stable']);

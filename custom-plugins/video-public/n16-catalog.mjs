@@ -16,7 +16,7 @@ export function makeCatalogue() {
         prices[resolution]={no_reference_video:Number((nv*discount).toFixed(2)),with_reference_video:Number((rv*discount).toFixed(2))};
         for(const video of ['yes','no']) {
           const amount=prices[resolution][video==='yes'?'with_reference_video':'no_reference_video'];
-          branches.push({condition:`u("resolution") == "${resolution}" && u("has_reference_video") == "${video}"`,price:amount.toPrecision(17),name:resolution+'-'+(video==='yes'?'reference':'plain')});
+          branches.push({condition:`u("resolution") == "${resolution}" && u("has_reference_video") == "${video}"`,price:String(amount),name:resolution+'-'+(video==='yes'?'reference':'plain')});
         }
       }
       const expression=branches.map((b,i)=>(i<branches.length-1?b.condition+' ? ':'')+`tier("${b.name}", u("output_tokens") * ${b.price} / 1000000)`).join(' : ');
