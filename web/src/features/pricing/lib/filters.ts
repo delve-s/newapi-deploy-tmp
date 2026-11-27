@@ -22,6 +22,7 @@ import {
   QUOTA_TYPES,
   QUOTA_TYPE_VALUES,
   ENDPOINT_TYPES,
+  GROUP_FEATURED_MODELS,
   type QuotaTypeOption,
   type SortOption,
 } from '../constants'
@@ -249,6 +250,16 @@ export function filterAndSortModels(
   result = filterByEndpointType(result, filters.endpointType)
   result = filterByTag(result, filters.tag)
   result = sortModels(result, filters.sortBy)
+
+  const featured = GROUP_FEATURED_MODELS[filters.group]
+  if (featured && filters.sortBy === SORT_OPTIONS.NAME) {
+    const rank = new Map(featured.map((name, index) => [name, index]))
+    result.sort(
+      (a, b) =>
+        (rank.get(a.model_name) ?? featured.length) -
+        (rank.get(b.model_name) ?? featured.length)
+    )
+  }
 
   return result
 }

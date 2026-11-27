@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { describe, expect, test } from 'vitest'
 
 import { SORT_OPTIONS } from '../constants'
-import { sortModels } from '../lib/filters'
+import { filterAndSortModels, sortModels } from '../lib/filters'
 import type { PricingModel } from '../types'
 
 function pricingModel(
@@ -64,6 +64,57 @@ const models = [
     billing_usage_examples: [{ label: '5s', facts: { seconds: 5 } }],
   }),
 ]
+
+describe('stable video catalogue placement', () => {
+  const catalogue = [
+    'Other-video',
+    'Seedance2.5-N16',
+    'Seedance2.0-N16',
+    'Seedance2.0-fast-N16',
+    'Seedance2.0-mini-N16',
+  ].map((name, index) =>
+    pricingModel(name, {
+      enable_groups: ['video_stable', 'default'],
+      quota_type: 1,
+      model_price: index + 1,
+    })
+  )
+  const filters = {
+    search: '',
+    vendor: 'all',
+    group: 'video_stable',
+    quotaType: 'all',
+    endpointType: 'all',
+    tag: 'all',
+    sortBy: SORT_OPTIONS.NAME,
+  }
+
+  test('places available N16 models first in the stable group', () => {
+    expect(
+      filterAndSortModels(catalogue, filters).map((m) => m.model_name)
+    ).toEqual([
+      'Seedance2.0-mini-N16',
+      'Seedance2.0-fast-N16',
+      'Seedance2.0-N16',
+      'Seedance2.5-N16',
+      'Other-video',
+    ])
+    expect(filterAndSortModels(catalogue.slice(0, 2), filters)).toHaveLength(2)
+    expect(catalogue[0].model_name).toBe('Other-video')
+  })
+
+  test('preserves name sorting in other groups and explicit price sorting', () => {
+    expect(
+      filterAndSortModels(catalogue, { ...filters, group: 'default' })
+    ).toEqual(sortModels(catalogue, SORT_OPTIONS.NAME))
+    expect(
+      filterAndSortModels(catalogue, {
+        ...filters,
+        sortBy: SORT_OPTIONS.REQUEST_PRICE_LOW,
+      })
+    ).toEqual(catalogue)
+  })
+})
 
 describe('price sorting', () => {
   test.each([
