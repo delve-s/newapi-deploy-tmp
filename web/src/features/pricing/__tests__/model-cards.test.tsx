@@ -124,6 +124,31 @@ describe('model cards', () => {
     expect(phrase).toHaveClass('font-semibold')
   })
 
+  it('emphasizes the configured per-second amount while retaining the rest of the description as text', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          model_name: 'Seedance2.0-mini-N16',
+          description:
+            '一秒低至 ¥0.0707 | 官方满血满参 <script>alert(1)</script>',
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    expect(screen.getByText('一秒低至')).toBeVisible()
+    const amount = screen.getByText('¥0.0707')
+    expect(amount.tagName).toBe('STRONG')
+    expect(amount).toHaveClass(
+      'text-amber-700',
+      'dark:text-amber-300',
+      'text-[19px]'
+    )
+    expect(screen.getByText(/官方满血满参/)).toHaveTextContent(
+      '<script>alert(1)</script>'
+    )
+    expect(amount.closest('p')?.querySelector('script')).toBeNull()
+  })
+
   it.each(['视频', '0折', '10折', '3.4折,4.4折'])(
     'does not advertise an official discount for absent, invalid or conflicting tags: %s',
     (tags) => {

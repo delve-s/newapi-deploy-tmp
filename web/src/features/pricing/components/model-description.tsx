@@ -19,23 +19,42 @@ For commercial licensing, contact support@quantumnous.com
 
 import { memo, type ReactNode } from 'react'
 
-const PRICE_PHRASE = /(最低约\s*¥\d+(?:\.\d+)?\s*\/\s*s\s*起)/g
+const PRICE_PHRASE =
+  /(一秒低至\s*[¥￥]\d+(?:\.\d+)?|最低约\s*¥\d+(?:\.\d+)?\s*\/\s*s\s*起)/g
 
 function renderDescription(description: string): ReactNode[] {
-  return description.split(PRICE_PHRASE).map((part, index) => {
-    if (!part) return null
-    if (index % 2 === 1) {
-      return (
+  const parts: ReactNode[] = []
+  let start = 0
+  for (const match of description.matchAll(PRICE_PHRASE)) {
+    parts.push(description.slice(start, match.index))
+    const phrase = match[0]
+    const minimumPrice = /^一秒低至\s*([¥￥]\d+(?:\.\d+)?)$/.exec(phrase)
+    if (minimumPrice) {
+      parts.push(
         <span
-          key={index}
-          className='text-primary text-[15px] font-semibold leading-5'
+          key={match.index}
+          className='text-foreground inline-flex items-baseline gap-1 text-[15px] font-bold whitespace-nowrap'
         >
-          {part}
+          {phrase.slice(0, phrase.indexOf(minimumPrice[1])).trimEnd()}
+          <strong className='text-[19px] font-extrabold text-amber-700 dark:text-amber-300'>
+            {minimumPrice[1]}
+          </strong>
+        </span>
+      )
+    } else {
+      parts.push(
+        <span
+          key={match.index}
+          className='text-primary text-[15px] leading-5 font-semibold'
+        >
+          {phrase}
         </span>
       )
     }
-    return <span key={index}>{part}</span>
-  })
+    start = match.index + phrase.length
+  }
+  parts.push(description.slice(start))
+  return parts
 }
 
 export const ModelDescription = memo(function ModelDescription(props: {
@@ -50,4 +69,3 @@ export const ModelDescription = memo(function ModelDescription(props: {
   }
   return <p className={props.className}>{renderDescription(description)}</p>
 })
-
