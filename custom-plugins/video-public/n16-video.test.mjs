@@ -157,14 +157,14 @@ test('token profiles and sale catalogue use the intended public discount and sta
   const catalog=JSON.parse(fs.readFileSync(new URL('./n16-catalog.json',import.meta.url),'utf8'));
   assert.equal(catalog.models.length,4);
   const mini=catalog.models.find(x=>x.model==='Seedance2.0-mini-N16');
-  assert.equal(mini.discount,0.34);
-  assert.equal(mini.prices_cny_per_million['720p'].no_reference_video,7.82);
-  assert.equal(mini.prices_cny_per_million['720p'].with_reference_video,4.76);
-  assert.ok(mini.expression.includes('u(\"output_tokens\") * 7.82 / 1000000'));
+  assert.equal(mini.discount,0.32);
+  assert.equal(mini.prices_cny_per_million['720p'].no_reference_video,7.36);
+  assert.equal(mini.prices_cny_per_million['720p'].with_reference_video,4.48);
+  assert.ok(mini.expression.includes('u(\"output_tokens\") * 7.36 / 1000000'));
   assert.ok(!mini.expression.includes('1.0712328767123289'));
   for(const m of catalog.models) {
     assert.deepEqual(m.groups,['video_stable']);
-    assert.ok(m.tags.includes({'0.34':'3.4折','0.44':'4.4折','0.68':'6.8折','0.74':'7.4折'}[m.discount]));
+    assert.ok(m.tags.includes({'0.32':'3.2折','0.42':'4.2折','0.68':'6.8折','0.72':'7.2折'}[m.discount]));
     assert.ok(m.expression.includes('/ 1000000'));
     assert.ok(!/second|duration|cost|procurement/.test(m.expression));
   }

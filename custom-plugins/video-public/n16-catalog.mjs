@@ -1,9 +1,9 @@
 // Public sale catalogue only. Procurement discounts do not belong in this file.
 const specs = [
-  ['Seedance2.0-mini-N16',0.34,['480p','720p'],23,14],
-  ['Seedance2.0-fast-N16',0.44,['480p','720p'],37,22],
+  ['Seedance2.0-mini-N16',0.32,['480p','720p'],23,14],
+  ['Seedance2.0-fast-N16',0.42,['480p','720p'],37,22],
   ['Seedance2.0-N16',0.68,['480p','720p','1080p'],46,28],
-  ['Seedance2.5-N16',0.74,['480p','720p','1080p'],70,42],
+  ['Seedance2.5-N16',0.72,['480p','720p','1080p'],70,42],
 ];
 export function makeCatalogue() {
   return {

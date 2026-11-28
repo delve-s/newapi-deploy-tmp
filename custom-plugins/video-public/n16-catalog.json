@@ -5,49 +5,49 @@
   "models": [
     {
       "model": "Seedance2.0-mini-N16",
-      "discount": 0.34,
-      "tags": "视频,3.4折",
+      "discount": 0.32,
+      "tags": "视频,3.2折",
       "groups": [
         "video_stable"
       ],
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 4.76 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 7.82 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 4.76 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 7.82 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 4.48 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 7.36 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 4.48 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 7.36 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
-          "no_reference_video": 7.82,
-          "with_reference_video": 4.76
+          "no_reference_video": 7.36,
+          "with_reference_video": 4.48
         },
         "720p": {
-          "no_reference_video": 7.82,
-          "with_reference_video": 4.76
+          "no_reference_video": 7.36,
+          "with_reference_video": 4.48
         }
       },
-      "description": "最低约 ¥0.0751/s 起"
+      "description": "最低约 ¥0.0707/s 起"
     },
     {
       "model": "Seedance2.0-fast-N16",
-      "discount": 0.44,
-      "tags": "视频,4.4折",
+      "discount": 0.42,
+      "tags": "视频,4.2折",
       "groups": [
         "video_stable"
       ],
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 9.68 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 16.28 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 9.68 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 16.28 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 9.24 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 15.54 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 9.24 / 1000000) : tier(\"720p-plain\", u(\"output_tokens\") * 15.54 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
-          "no_reference_video": 16.28,
-          "with_reference_video": 9.68
+          "no_reference_video": 15.54,
+          "with_reference_video": 9.24
         },
         "720p": {
-          "no_reference_video": 16.28,
-          "with_reference_video": 9.68
+          "no_reference_video": 15.54,
+          "with_reference_video": 9.24
         }
       },
-      "description": "最低约 ¥0.1563/s 起"
+      "description": "最低约 ¥0.1492/s 起"
     },
     {
       "model": "Seedance2.0-N16",
@@ -78,30 +78,30 @@
     },
     {
       "model": "Seedance2.5-N16",
-      "discount": 0.74,
-      "tags": "视频,7.4折",
+      "discount": 0.72,
+      "tags": "视频,7.2折",
       "groups": [
         "video_stable"
       ],
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 31.08 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 51.8 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 31.08 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 51.8 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 34.04 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 56.98 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 30.24 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 50.4 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 30.24 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 50.4 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 33.12 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 55.44 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
-          "no_reference_video": 51.8,
-          "with_reference_video": 31.08
+          "no_reference_video": 50.4,
+          "with_reference_video": 30.24
         },
         "720p": {
-          "no_reference_video": 51.8,
-          "with_reference_video": 31.08
+          "no_reference_video": 50.4,
+          "with_reference_video": 30.24
         },
         "1080p": {
-          "no_reference_video": 56.98,
-          "with_reference_video": 34.04
+          "no_reference_video": 55.44,
+          "with_reference_video": 33.12
         }
       },
-      "description": "最低约 ¥0.4973/s 起"
+      "description": "最低约 ¥0.4838/s 起"
     }
   ]
 }
