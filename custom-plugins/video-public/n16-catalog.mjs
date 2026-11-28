@@ -23,7 +23,7 @@ export function makeCatalogue() {
       return {model,discount,tags:`视频,${Number((discount*10).toFixed(2))}折`,groups:['video_stable'],enabled:false,plugin:'n16-video',billing_mode:'tiered_expr',expression,
         prices_cny_per_million:prices,
         // Display estimate: 480p, 1:1 (640x640), 24fps, no reference video.
-        description:`最低约 ¥${(prices['480p'].no_reference_video*640*640*24/1024/1000000).toFixed(4)}/s 起`,
+        description:`最低约 ¥${(prices['480p'].no_reference_video*640*640*24/1024/1000000).toFixed(4)}/s 起 | 官方满血满参`,
       };
     }),
   };
