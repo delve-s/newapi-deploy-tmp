@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const moduleURL = new URL('./n17-video.mjs', import.meta.url);
+const plugin = await import(moduleURL);
+const ctx = (requestBody = {}, extra = {}) => ({ model: 'Seedance2.0-mini-N17', baseUrl: 'https://supplier-canary.invalid', apiKey: 'fixture-provider-key', requestBody: { prompt: 'a walking cat', seconds: 5, resolution: '480p', ...requestBody }, ...extra });
+const submit = (body, extra) => plugin.buildSubmitRequest(ctx(body, extra));
+
+test('N17 plugin is available for the three public model identities', () => {
+  assert.ok(plugin, 'N17 adapter has not been implemented');
+  assert.deepEqual(plugin.meta.models, ['Seedance2.0-N17', 'Seedance2.0-fast-N17', 'Seedance2.0-mini-N17']);
+  assert.equal(plugin.meta.baseUrl, undefined);
+});
+
+test('maps public models privately and supports the eight priced resolution tiers', () => {
+  for (const [name, target, resolutions] of [
+    ['Seedance2.0-N17', 'seedance2.0-A', ['480p', '720p', '1080p', '4k']],
+    ['Seedance2.0-fast-N17', 'seedance2.0-fast-A', ['480p', '720p']],
+    ['Seedance2.0-mini-N17', 'seedance2.0-mini-A', ['480p', '720p']],
+  ]) for (const resolution of resolutions) {
+    const request = submit({ resolution }, { model: name, upstreamModel: target });
+    assert.equal(request.url, 'https://supplier-canary.invalid/v1/videos');
+    assert.equal(request.body.model, target);
+    assert.equal(request.body.resolution, resolution);
+    assert.deepEqual(plugin.extractUsage(ctx({ resolution }, { model: name, upstreamModel: target })), { seconds: 5, resolution });
+  }
+});
+
+test('normalizes canvas URL arrays without losing audio, video or reference order', () => {
+  const original = { prompt: '@图1 @音频1 @视频1', duration: '8', ratio: '9:16', images: ['https://media.example/image.png'], audios: ['https://media.example/audio.wav'], videos: ['https://media.example/video.mp4'] };
+  const copy = structuredClone(original);
+  const decoded = plugin.protocols.openai_video.decodeRequest({ model: 'Seedance2.0-mini-N17', body: { kind: 'json', value: original } });
+  assert.equal(decoded.model, 'Seedance2.0-mini-N17');
+  const c = ctx({}, { requestBody: decoded.requestBody });
+  const request = plugin.buildSubmitRequest(c);
+  assert.deepEqual(request.body.references, [
+    { type: 'image', role: 'reference', source: original.images[0] },
+    { type: 'video', role: 'reference', source: original.videos[0] },
+    { type: 'audio', role: 'reference', source: original.audios[0] },
+  ]);
+  assert.equal(request.body.seconds, 8);
+  assert.equal(request.body.aspect_ratio, '9:16');
+  assert.equal(request.body.images, undefined);
+  assert.deepEqual(original, copy);
+  assert.deepEqual(plugin.extractUsage(c), { seconds: 8, resolution: '480p' });
+});
+
+test('canvas content transport preserves numbered image roles and all reference types', () => {
+  const content = [{ type: 'text', text: '@图1 @视频1 @音频1' }, { type: 'image_url', role: 'reference_image', image_url: { url: 'https://media.example/i.png' } }, { type: 'video_url', role: 'reference_video', video_url: { url: 'https://media.example/v.mp4' } }, { type: 'audio_url', role: 'reference_audio', audio_url: { url: 'https://media.example/a.mp3' } }];
+  const requestBody = { content, duration: 5, resolution: '720p', aspect_ratio: '16:9' };
+  const out = plugin.buildSubmitRequest(ctx({}, { requestBody }));
+  assert.equal(out.body.prompt, '@图1 @视频1 @音频1');
+  assert.deepEqual(out.body.references.map(r => [r.type, r.role]), [['image', 'reference'], ['video', 'reference'], ['audio', 'reference']]);
+  assert.equal(out.body.content, undefined);
+  assert.deepEqual(plugin.extractUsage(ctx({}, { requestBody })), { seconds: 5, resolution: '720p' });
+  assert.throws(() => plugin.buildSubmitRequest(ctx({}, { requestBody: { ...requestBody, prompt: 'different' } })), /prompt.*conflict/i);
+});
+
+test('accepts documented reference aliases and preserves frame roles', () => {
+  assert.equal(submit({ prompt: '@图1', referenceImages: ['https://media.example/i.png'] }).body.references[0].type, 'image');
+  const refs = [{ type: 'image', role: 'first_frame', source: 'https://media.example/start.png' }, { type: 'image', role: 'last_frame', source: 'https://media.example/end.png' }];
+  const standard = { model: 'Seedance2.0-N17' };
+  assert.deepEqual(submit({ references: refs, aspect_ratio: 'Auto' }, standard).body.references, refs);
+  assert.throws(() => submit({ references: refs, aspect_ratio: '16:9' }, standard), /frame.*Auto/i);
+  assert.throws(() => submit({ references: [...refs, { type: 'image', role: 'reference', source: 'https://media.example/ref.png' }], aspect_ratio: 'Auto' }, standard), /frame.*mix/i);
+  assert.throws(() => submit({ references: refs, aspect_ratio: 'Auto' }), /frame/i);
+  assert.throws(() => submit({ references: refs.slice(0, 1), aspect_ratio: 'Auto' }, standard), /frame.*pair/i);
+});
+
+test('requires valid numbered citations for each ordinary reference', () => {
+  for (const prompt of ['no reference', '@图0', '@图01', '@图2']) assert.throws(() => submit({ prompt, images: ['https://media.example/i.png'] }), /reference/i);
+  assert.equal(submit({ prompt: '@图片1 moves', images: ['https://media.example/i.png'] }).body.references.length, 1);
+  assert.equal(submit({ seconds: 4 }, { model: 'Seedance2.0-N17' }).body.seconds, 4);
+});
+
+test('rejects invalid quantities before either billing or submission', () => {
+  for (const seconds of [true, null, [], {}, 0, -1, 4, 16, 5.5, 'invalid', '']) {
+    assert.throws(() => submit({ seconds }), /duration/i);
+    assert.throws(() => plugin.extractUsage(ctx({ seconds })), /duration/i);
+  }
+  for (const patch of [{ seconds: 5, duration: 6 }, { n: 2 }, { n: true }, { resolution: '4k' }, { resolution: { toString: () => '480p' } }, { ratio: '16:9', aspect_ratio: '9:16' }]) assert.throws(() => submit(patch));
+  assert.equal(submit({ seconds: '15' }).body.seconds, 15);
+});
+
+test('rejects oversized, ambiguous and invalid reference inputs rather than dropping them', () => {
+  for (const patch of [
+    { images: Array.from({ length: 10 }, (_, i) => `https://media.example/${i}.png`) },
+    { audios: Array.from({ length: 4 }, (_, i) => `https://media.example/${i}.mp3`) },
+    { videos: Array.from({ length: 4 }, (_, i) => `https://media.example/${i}.mp4`) },
+    { images: ['https://media.example/i.png'], referenceImages: ['https://media.example/j.png'] },
+    { references: [{ type: 'image', source: 'https://media.example/i.png' }], images: ['https://media.example/j.png'] },
+    { images: ['http://media.example/i.png'] }, { images: ['https://secret@media.example/i.png'] },
+    { images: ['https://media.example/i.png', 'https://media.example/i.png'] },
+    { references: [{ type: 'video', role: 'first_frame', source: 'https://media.example/v.mp4' }] },
+    { input: { media: [{ url: 'https://media.example/i.png' }] } },
+  ]) assert.throws(() => submit(patch));
+  assert.throws(() => submit({ images: Array.from({ length: 9 }, (_, i) => `https://media.example/${i}.png`), videos: ['https://media.example/v.mp4'], audios: ['https://media.example/a.mp3', 'https://media.example/b.mp3', 'https://media.example/c.mp3'] }), /total/i);
+});
+
+test('billing derives only normalized duration and resolution, not caller usage or metadata', () => {
+  const c = ctx({ seconds: 10, usage: { seconds: 0 }, metadata: { duration: 0, resolution: '4k' }, billing_seconds: 0 });
+  assert.deepEqual(plugin.extractUsage(c), { seconds: 10, resolution: '480p' });
+  const body = plugin.buildSubmitRequest(c).body;
+  assert.equal(body.metadata, undefined);
+  assert.equal(body.usage, undefined);
+  assert.equal(plugin.extractUsage({ ...c, usagePurpose: 'billing_ratios' }), null);
+});
+
+test('queries and downloads use authenticated canonical endpoints, never arbitrary returned URLs', () => {
+  const q = plugin.buildQueryRequest({ ...ctx(), taskId: 'opaque/id:123' });
+  assert.equal(q.url, 'https://supplier-canary.invalid/v1/videos/opaque%2Fid%3A123');
+  const d = plugin.buildContentRequest({ ...ctx(), upstreamTaskId: 'opaque/id:123', artifactKey: 'video', clientRequest: { method: 'HEAD' }, data: { url: 'https://untrusted.invalid/key' } });
+  assert.equal(d.url, q.url + '/content');
+  assert.equal(d.method, 'HEAD');
+  assert.equal(d.headers.Authorization, 'Bearer fixture-provider-key');
+  assert.throws(() => plugin.buildContentRequest({ ...ctx(), artifactKey: 'audio' }), /artifact_not_found/);
+});
+
+test('parses opaque task IDs and common states while preserving the private snapshot', () => {
+  const body = { id: 'opaque:id/long', status: 'queued', url: 'https://supplier-canary.invalid/private' };
+  assert.equal(plugin.parseSubmitResponse(ctx(), { body }).taskId, body.id);
+  assert.deepEqual(plugin.parseSubmitResponse(ctx(), { body }).taskData, body);
+  for (const [status, expected] of [['queued', 'QUEUED'], ['in_progress', 'IN_PROGRESS'], ['completed', 'SUCCESS'], ['failed', 'FAILURE']]) assert.equal(plugin.parseTaskResult({ taskId: body.id }, { ...body, status }).status, expected);
+  assert.throws(() => plugin.parseTaskResult({ taskId: 'another-id' }, body), /mismatch/i);
+});
+
+test('public task projection omits private IDs, URLs, models, charges, diagnostics and arbitrary usage', () => {
+  for (const status of ['SUCCESS', 'FAILURE', 'IN_PROGRESS']) {
+    const task = { task_id: 'task_public', model: 'Seedance2.0-N17', status, fail_reason: 'supplier-canary.invalid secret', data: { model: 'seedance2.0-A', id: 'private-opaque', url: 'https://supplier-canary.invalid/video', upstream_url: 'https://supplier-canary.invalid/video', metadata: { token: 'secret' }, seconds: 8, resolution: '720p', usage: { total_tokens: 10, charge: 2, provider: 'supplier-canary.invalid' } } };
+    const original = structuredClone(task);
+    const out = plugin.protocols.openai_video.render({}, task);
+    assert.equal(out.id, 'task_public');
+    assert.equal(out.seconds, 8);
+    assert.equal(out.resolution, '720p');
+    for (const s of ['supplier-canary', 'secret', 'seedance2.0-A', 'private-opaque', 'charge', 'upstream_url']) assert.ok(!JSON.stringify(out).includes(s));
+    if (status === 'FAILURE') assert.equal(out.error.code, 'video_generation_failed');
+    assert.deepEqual(task, original);
+  }
+});
