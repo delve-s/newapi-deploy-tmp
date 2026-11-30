@@ -111,3 +111,43 @@ test('canvas canonical 2160p uses the upstream 4k tier and one-task price facts'
   assert.equal(plugin.buildSubmitRequest(ctx).body.resolution,'4k');
   assert.deepEqual(plugin.extractUsage(ctx),{requests:1,resolution:'4k'});
 });
+
+const currentRows = [
+  ['Seedance2.0-fast-轻享-N13', 'LG-sd2.0-fast-EC', ['720p'], 5, 15, 9, 0, 0, 'requests'],
+  ['Seedance2.5-长时-N13', 'P-sd25-720p-30s', ['720p'], 4, 30, 30, 10, 10, 'requests'],
+  ['Seedance2.5-flash-N13', 'L-Sd2.5--flash-10-5-5-支持人脸', ['480p','720p'], 4, 30, 10, 5, 5, 'seconds'],
+  ['Seedance2.5-满参-N13', 'L-Sd2.5-30-10-10-支持人脸', ['480p','720p','1080p'], 4, 30, 30, 10, 10, 'seconds'],
+];
+for (const [alias,target,resolutions,min,max,images,audios,videos,unit] of currentRows) {
+  test(`${alias}: validated submitted duration and model determine its own billing unit`, () => {
+    for (const resolution of resolutions) for (const seconds of [min,max]) {
+      const ctx=request(alias,{seconds,resolution,images:urls('i',images),audios:urls('a',audios),videos:urls('v',videos),requests:0,metadata:{seconds:-1}});
+      const sent=plugin.buildSubmitRequest(ctx);
+      assert.equal(sent.body.model,target);
+      assert.equal(sent.body.seconds,seconds);
+      assert.deepEqual(plugin.extractUsage(ctx),{[unit]:unit==='requests'?1:seconds,resolution});
+      const decoded=plugin.protocols.openai_video.decodeRequest({...ctx,body:{kind:'json',value:ctx.requestBody}});
+      assert.equal(decoded.model,alias);
+      assert.deepEqual(plugin.buildSubmitRequest({...ctx,upstreamModel:target,requestBody:decoded.requestBody}).body,sent.body);
+    }
+    const profile=plugin.meta.usageProfiles.find(p=>p.models.includes(alias));
+    assert.deepEqual(Object.keys(profile.schema).sort(),[unit,'resolution'].sort());
+    assert.deepEqual(profile.schema.resolution.enum,resolutions);
+    for (const patch of [{seconds:min-1},{seconds:max+1},{seconds:true},{n:2},{resolution:'4k'},{images:urls('i',images+1)},{audios:urls('a',audios+1)},{videos:urls('v',videos+1)}]) {
+      assert.throws(()=>plugin.buildSubmitRequest(request(alias,patch)));
+    }
+  });
+}
+test('P long video uses aspect_ratio while the other current models use ratio',()=>{
+  const p=plugin.buildSubmitRequest(request(currentRows[1][0],{ratio:'9:16',prompt:'@图1 @视频1 @音频1',images:urls('i',1),videos:urls('v',1),audios:urls('a',1)})).body;
+  assert.equal(p.aspect_ratio,'9:16');
+  assert.equal(p.ratio,undefined);
+  assert.equal(p.prompt,'@图1 @视频1 @音频1');
+  assert.equal(plugin.buildSubmitRequest(request(currentRows[2][0],{ratio:'3:4'})).body.ratio,'3:4');
+});
+test('new model results and failures keep supplier names, costs and URLs private',()=>{
+  for(const [alias,target] of currentRows) for(const status of ['SUCCESS','FAILURE','IN_PROGRESS']) {
+    const out=plugin.protocols.openai_video.render({model:alias},{task_id:'task_public',status,fail_reason:target+' https://provider-canary.invalid',data:{model:target,amount:9,upstream_url:'https://provider-canary.invalid/v.mp4',usage:{cost:5},resolution:'720p'}});
+    for(const needle of [target,'provider-canary','upstream_url','amount','cost'])assert.ok(!JSON.stringify(out).includes(needle));
+  }
+});
