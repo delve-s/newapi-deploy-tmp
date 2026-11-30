@@ -37,7 +37,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
   self.send_response(status);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(raw)));self.send_header('X-Upstream-Canary','provider-canary.invalid');self.end_headers();self.wfile.write(raw)
  def do_POST(self):
   b=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-  assert b['model'] in ['seedance2.0-A','seedance2.0-fast-A','seedance2.0-mini-A']
+  assert b['model'] in ['seedance2.0-A','seedance2.0-fast-A','seedance2.0-mini-A','seedance2.5-A','seedance2.5-flash-A']
   assert b.get('aspect_ratio') in ['16:9','9:16'] and 'ratio' not in b
   if b.get('references'):
    assert [(x['type'],x['role']) for x in b['references']]==[('image','reference'),('video','reference'),('audio','reference')]
@@ -59,7 +59,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
    return self.reply({'task_id':tid,'artifacts':[{'type':'video','content_url':'/v1/tasks/'+tid+'/artifacts/video/content?access=FIXTURE'}]})
   original=requests[int(tid.rsplit('_',1)[-1])-1]
   if original.get('prompt')=='recovery pending' and not (root/'recovery-disabled').exists():return self.reply({'task_id':tid,'status':'IN_PROGRESS'})
-  return self.reply({'task_id':tid,'status':'failed' if 'failure_' in tid else 'completed','fail_reason':'provider-canary.invalid H-secret-model fixture-private-key','url':'https://provider-canary.invalid/video','model':'H-secret-model','fee':999,'seconds':5,'resolution':original['resolution']})
+  return self.reply({'task_id':tid,'status':'failed' if 'failure_' in tid else 'completed','fail_reason':'provider-canary.invalid H-secret-model fixture-private-key','url':'https://provider-canary.invalid/video','model':'H-secret-model','fee':999,'seconds':original['seconds'],'duration':original['seconds'],'resolution':original['resolution']})
  def do_HEAD(self):self.do_GET()
 server=http.server.ThreadingHTTPServer(('0.0.0.0',8080),Handler)
 tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/mock-cert.pem','/mock/mock.key');server.socket=tls.wrap_socket(server.socket,server_side=True);server.serve_forever()
@@ -78,7 +78,7 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
     new.execute('delete from abilities')
     for model in models:new.execute('insert into abilities ("group",model,channel_id,enabled,priority,weight) values (?,?,?,?,?,?)',('default',model,2,1,100,1))
     new.execute('update task_plugins set active=0')
-    new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',('n17-video',1,'1.0.0',SOURCE.decode(),SOURCE_HASH,'',1,1,int(time.time()),'isolated N13 request validation'))
+    new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',('n17-video',1,'1.1.0',SOURCE.decode(),SOURCE_HASH,'',1,1,int(time.time()),'isolated N13 request validation'))
     expr={r['alias']:r['expression'] for r in CATALOG}
     for k,v in {'fetch_setting.allowed_ports':'["8080"]','fetch_setting.domain_filter_mode':'true','fetch_setting.domain_list':json.dumps([mock]),'fetch_setting.allow_private_ip':'true','ServerAddress':'http://gateway.example.invalid','TaskPublicAddress':'http://gateway.example.invalid','log_setting.user_export_enabled':'true','billing_setting.billing_mode':json.dumps({m:'tiered_expr' for m in models}),
       'billing_setting.billing_expr':json.dumps(expr),'billing_setting.plugin_billing_expr':json.dumps({'n17-video::'+m:v for m,v in expr.items()}),'GroupRatio':'{"default":1}',
@@ -131,7 +131,7 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
             raise RuntimeError('Fixture task not terminal')
         def public_clean(value):
             s=json.dumps(value,ensure_ascii=False)
-            for needle in ['seedance2.0-A','seedance2.0-fast-A','seedance2.0-mini-A','drama.dafeiyangapi.top','hfsyapi','provider-canary.invalid','fixture-private-key','H-secret-model','H-特M','H-官转','X-sd2.5','全能','LG-sd','P-sd25','L-Sd','task_success_','task_failure_']:
+            for needle in ['seedance2.5-A','seedance2.5-flash-A','seedance2.0-A','seedance2.0-fast-A','seedance2.0-mini-A','drama.dafeiyangapi.top','hfsyapi','provider-canary.invalid','fixture-private-key','H-secret-model','H-特M','H-官转','X-sd2.5','全能','LG-sd','P-sd25','L-Sd','task_success_','task_failure_']:
                 assert needle not in s,'supplier information exposed'
         cases=[];tids=[];submitted=[]
         for item in CATALOG:
@@ -139,7 +139,7 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
                 body={'model':item['alias'],'prompt':'@图1 @音频1 @视频1 isolated success','seconds':item['spec']['max'],'resolution':resolution,'ratio':'9:16','images':['https://media.example.invalid/a.png']}
                 if item['spec']['audios']:body['audios']=['https://media.example.invalid/a.mp3']
                 if item['spec']['videos']:body['videos']=['https://media.example.invalid/a.mp4']
-                if item==CATALOG[0] and resolution=='480p':
+                if resolution=='480p':
                     body['content']=[{'type':'text','text':body['prompt']},{'type':'image_url','role':'reference_image','image_url':{'url':body.pop('images')[0]}},{'type':'video_url','role':'reference_video','video_url':{'url':body.pop('videos')[0]}},{'type':'audio_url','role':'reference_audio','audio_url':{'url':body.pop('audios')[0]}}]
                 status,out,_=api('/v1/videos',body);assert status==200,(item['alias'],status,out)
                 public_clean(out);tid=out['id'];tids.append(tid)
@@ -152,6 +152,7 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
                     status,out,headers=api(path);assert status==200,(path,status,out);public_clean(out);public_clean(headers)
                     if path.startswith('/v1/videos/'):
                         assert out.get('resolution')==resolution,'public resolution lost'
+                        assert out.get('seconds')==item['spec']['max'],'public duration lost'
                 cases.append(item['alias']+' '+resolution+' duration quota and private public views')
         # Failed generation refunds exactly its reservation and logs no supplier data.
         body={'model':CATALOG[0]['alias'],'prompt':'failure','seconds':5,'resolution':'720p'}

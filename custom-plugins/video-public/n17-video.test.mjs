@@ -6,10 +6,61 @@ const plugin = await import(moduleURL);
 const ctx = (requestBody = {}, extra = {}) => ({ model: 'Seedance2.0-mini-N17', baseUrl: 'https://supplier-canary.invalid', apiKey: 'fixture-provider-key', requestBody: { prompt: 'a walking cat', seconds: 5, resolution: '480p', ...requestBody }, ...extra });
 const submit = (body, extra) => plugin.buildSubmitRequest(ctx(body, extra));
 
-test('N17 plugin is available for the three public model identities', () => {
+test('N17 plugin is available for the five public model identities', () => {
   assert.ok(plugin, 'N17 adapter has not been implemented');
-  assert.deepEqual(plugin.meta.models, ['Seedance2.0-N17', 'Seedance2.0-fast-N17', 'Seedance2.0-mini-N17']);
+  assert.deepEqual(plugin.meta.models, ['Seedance2.0-N17', 'Seedance2.0-fast-N17', 'Seedance2.0-mini-N17', 'Seedance2.5-N17', 'Seedance2.5-flash-N17']);
   assert.equal(plugin.meta.baseUrl, undefined);
+});
+
+test('2.5 models accept 4–30 seconds with only the five approved resolution tiers', () => {
+  for (const [model, target, resolutions] of [
+    ['Seedance2.5-N17', 'seedance2.5-A', ['480p', '720p', '1080p']],
+    ['Seedance2.5-flash-N17', 'seedance2.5-flash-A', ['480p', '720p']],
+  ]) {
+    for (const resolution of resolutions) for (const seconds of [4, 30]) {
+      const c = ctx({ seconds, resolution }, { model, upstreamModel: target });
+      assert.equal(plugin.buildSubmitRequest(c).body.model, target);
+      assert.deepEqual(plugin.extractUsage(c), { seconds, resolution });
+    }
+    for (const seconds of [3, 31, 4.5, -1, true]) assert.throws(() => submit({ seconds }, { model }), /duration/i);
+    for (const resolution of ['4k', '2160p', '8k', ...(model.includes('flash') ? ['1080p'] : [])]) assert.throws(() => submit({ resolution }, { model }), /resolution/i);
+    assert.throws(() => submit({ task_mode: 'extend' }, { model }), /task_mode/i);
+    assert.throws(() => submit({ first_image: 'https://media.example/frame.png', aspect_ratio: 'Auto' }, { model }), /frame/i);
+    assert.throws(() => submit({ prompt: 'a'.repeat(10001) }, { model }), /prompt/i);
+  }
+  assert.equal(submit({ seconds: 30, aspect_ratio: '21:9' }, { model: 'Seedance2.5-N17' }).body.aspect_ratio, '21:9');
+  assert.throws(() => submit({ aspect_ratio: '21:9' }, { model: 'Seedance2.5-flash-N17' }), /aspect ratio/i);
+});
+
+test('2.5 preserves every reference and citation at model-specific material limits', () => {
+  for (const [model, counts] of [['Seedance2.5-N17', [30, 10, 10]], ['Seedance2.5-flash-N17', [10, 5, 5]]]) {
+    const references = [], citations = [];
+    for (const [i, type] of ['image', 'video', 'audio'].entries()) for (let n = 1; n <= counts[i]; n++) {
+      references.push({ type, role: 'reference', source: `https://media.example/${type}-${n}` });
+      citations.push(`@${['图', '视频', '音频'][i]}${n}`);
+    }
+    const c = ctx({ prompt: citations.join(' '), references, seconds: 30 }, { model });
+    assert.deepEqual(plugin.buildSubmitRequest(c).body.references, references);
+    const decoded = plugin.protocols.openai_video.decodeRequest({ model, body: { kind: 'json', value: c.requestBody } });
+    assert.deepEqual(plugin.buildSubmitRequest({ ...c, requestBody: decoded.requestBody }).body.references, references);
+    assert.throws(() => submit({ prompt: '@图1', references }, { model }), /reference/i);
+    for (const [i, type] of ['image', 'video', 'audio'].entries()) {
+      const tooMany = Array.from({ length: counts[i] + 1 }, (_, j) => ({ type, source: `https://media.example/${type}-${j}` }));
+      assert.throws(() => submit({ references: tooMany }, { model }), /reference/i);
+    }
+  }
+});
+
+test('2.5 public projection keeps 30-second duration without disclosing supplier fields', () => {
+  const task = { task_id: 'task_public', model: 'Seedance2.5-N17', status: 'SUCCESS', data: { seconds: 30, duration: 30, model: 'seedance2.5-A', upstream_url: 'https://supplier-canary.invalid/key' } };
+  const out = plugin.protocols.openai_video.render({}, task);
+  assert.equal(out.seconds, 30);
+  assert.equal(out.duration, 30);
+  assert.ok(!JSON.stringify(out).includes('supplier-canary'));
+  assert.ok(!JSON.stringify(out).includes('seedance2.5-A'));
+  // The host's persisted TaskView need not carry a model identity on retrieval.
+  assert.equal(plugin.protocols.openai_video.render({}, { ...task, model: undefined }).seconds, 30);
+  assert.equal(plugin.protocols.openai_video.render({}, { ...task, data: { seconds: 31 } }).seconds, undefined);
 });
 
 test('maps public models privately and supports the eight priced resolution tiers', () => {
