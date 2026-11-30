@@ -1,0 +1,130 @@
+[
+  {
+    "alias": "Seedance2.0-N17",
+    "target": "seedance2.0-A",
+    "cost": {
+      "480p": "0.11",
+      "720p": "0.2",
+      "1080p": "0.6",
+      "4k": "1.4"
+    },
+    "price": {
+      "480p": "0.143",
+      "720p": "0.26",
+      "1080p": "0.78",
+      "4k": "1.82"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.143) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.26) : u(\"resolution\") == \"1080p\" ? tier(\"1080p\", u(\"seconds\") * 0.78) : tier(\"4k\", u(\"seconds\") * 1.82)",
+    "unit": "seconds",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p",
+        "1080p",
+        "4k"
+      ],
+      "min": 4,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 12,
+      "minImages": 0,
+      "promptMax": 0,
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9",
+        "Auto"
+      ],
+      "frames": true
+    },
+    "description": "按秒计费，按生成时长收费。\n输出时长：4–15秒（整数），默认5秒。\n分辨率：480p / 720p / 1080p / 4k，默认480p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9 / Auto。\n参考素材：最多9张图片、3段视频、3段音频，合计最多12项。\n普通参考素材须在提示词中使用 @图1 / @视频1 / @音频1 按各类素材顺序逐一引用。\n素材使用公网HTTPS文件直链；参考音频和视频累计时长分别不超过15秒。\n首尾帧须成对提交、比例选Auto，且不能混用普通参考素材。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-fast-N17",
+    "target": "seedance2.0-fast-A",
+    "cost": {
+      "480p": "0.07",
+      "720p": "0.11"
+    },
+    "price": {
+      "480p": "0.091",
+      "720p": "0.143"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.091) : tier(\"720p\", u(\"seconds\") * 0.143)",
+    "unit": "seconds",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 5,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 12,
+      "minImages": 0,
+      "promptMax": 0,
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4"
+      ],
+      "frames": false
+    },
+    "description": "按秒计费，按生成时长收费。\n输出时长：5–15秒（整数），默认5秒。\n分辨率：480p / 720p，默认480p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4。\n参考素材：最多9张图片、3段视频、3段音频，合计最多12项。\n普通参考素材须在提示词中使用 @图1 / @视频1 / @音频1 按各类素材顺序逐一引用。\n素材使用公网HTTPS文件直链；参考音频和视频累计时长分别不超过15秒。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.0-mini-N17",
+    "target": "seedance2.0-mini-A",
+    "cost": {
+      "480p": "0.04",
+      "720p": "0.08"
+    },
+    "price": {
+      "480p": "0.052",
+      "720p": "0.104"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.052) : tier(\"720p\", u(\"seconds\") * 0.104)",
+    "unit": "seconds",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 5,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 3,
+      "videos": 3,
+      "total": 12,
+      "minImages": 0,
+      "promptMax": 0,
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4"
+      ],
+      "frames": false
+    },
+    "description": "按秒计费，按生成时长收费。\n输出时长：5–15秒（整数），默认5秒。\n分辨率：480p / 720p，默认480p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4。\n参考素材：最多9张图片、3段视频、3段音频，合计最多12项。\n普通参考素材须在提示词中使用 @图1 / @视频1 / @音频1 按各类素材顺序逐一引用。\n素材使用公网HTTPS文件直链；参考音频和视频累计时长分别不超过15秒。",
+    "group": "video_value",
+    "canvas_category": "special"
+  }
+]
