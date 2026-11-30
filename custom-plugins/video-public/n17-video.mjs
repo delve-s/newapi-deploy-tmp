@@ -1,13 +1,15 @@
 const models = {
-  'Seedance2.0-N17': { target: 'seedance2.0-A', min: 4, resolutions: ['480p', '720p', '1080p', '4k'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'Auto'], frames: true },
-  'Seedance2.0-fast-N17': { target: 'seedance2.0-fast-A', min: 5, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
-  'Seedance2.0-mini-N17': { target: 'seedance2.0-mini-A', min: 5, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
+  'Seedance2.0-N17': { target: 'seedance2.0-A', min: 4, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p', '1080p', '4k'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'Auto'], frames: true },
+  'Seedance2.0-fast-N17': { target: 'seedance2.0-fast-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
+  'Seedance2.0-mini-N17': { target: 'seedance2.0-mini-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
+  'Seedance2.5-N17': { target: 'seedance2.5-A', min: 4, max: 30, promptMax: 10000, limits: { image: 30, video: 10, audio: 10, total: 50 }, resolutions: ['480p', '720p', '1080p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], frames: false },
+  'Seedance2.5-flash-N17': { target: 'seedance2.5-flash-A', min: 4, max: 30, promptMax: 10000, limits: { image: 10, video: 5, audio: 5, total: 20 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
 };
 const secondsSchema = { type: 'number', unit: 'second', description: { en: 'Video generation unit price', zh: '视频生成单价' } };
 export const meta = {
   apiVersion: 1, key: 'n17-video', name: 'N17 视频', icon: 'text:N17',
   description: { en: 'N17 video task adapter', zh: 'N17 视频任务接口' },
-  version: '1.0.0', author: { name: 'DelveSoul' },
+  version: '1.1.0', author: { name: 'DelveSoul' },
   models: Object.keys(models), protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: { seconds: secondsSchema, resolution: { enum: ['480p', '720p'], description: { en: 'Output video resolution', zh: '输出视频分辨率' } } },
   usageProfiles: Object.entries(models).map(([name, spec]) => ({ models: [name], schema: { seconds: secondsSchema, resolution: { enum: spec.resolutions, description: { en: 'Output video resolution', zh: '输出视频分辨率' } } } })),
@@ -42,9 +44,11 @@ function normalize(req, model) {
     delete req.content;
   }
   if (typeof req.prompt !== 'string' || !req.prompt.trim()) throw new Error('A nonempty prompt is required');
+  // The structured 2.5 contract publishes a 10,000-character prompt limit.
+  if (spec.promptMax && Array.from(req.prompt).length > spec.promptMax) throw new Error('Video prompt exceeds the selected model limit');
   if (req.n !== undefined && (!['number', 'string'].includes(typeof req.n) || Number(req.n) !== 1)) throw new Error('Only one video per request is supported');
   for (const raw of [req.seconds, req.duration]) {
-    if (raw !== undefined && (!['number', 'string'].includes(typeof raw) || !String(raw).trim() || !Number.isInteger(Number(raw)) || Number(raw) < spec.min || Number(raw) > 15)) throw new Error('Video duration is outside the selected model range');
+    if (raw !== undefined && (!['number', 'string'].includes(typeof raw) || !String(raw).trim() || !Number.isInteger(Number(raw)) || Number(raw) < spec.min || Number(raw) > spec.max)) throw new Error('Video duration is outside the selected model range');
   }
   if (req.seconds !== undefined && req.duration !== undefined && Number(req.seconds) !== Number(req.duration)) throw new Error('Video duration fields conflict');
   const seconds = Number(req.seconds === undefined ? (req.duration === undefined ? spec.min : req.duration) : req.seconds);
@@ -94,8 +98,8 @@ function normalize(req, model) {
     if (ratio !== 'Auto') throw new Error('Frame mode requires the Auto aspect ratio');
   }
   if (!spec.ratios.includes(ratio)) throw new Error('The selected aspect ratio is not supported');
-  if (references.length > 12) throw new Error('Total reference count exceeds the selected model limit');
-  if (counts.image > 9 || counts.video > 3 || counts.audio > 3) throw new Error('Too many references for the selected media type');
+  if (references.length > spec.limits.total) throw new Error('Total reference count exceeds the selected model limit');
+  if (Object.keys(counts).some(type => counts[type] > spec.limits[type])) throw new Error('Too many references for the selected media type');
   // The published A-series contract requires every ordinary reference to be cited.
   if (!frames.length) {
     const cited = { image: new Set(), audio: new Set(), video: new Set() };
@@ -164,7 +168,8 @@ export const protocols = { openai_video: {
     const d = task.data && typeof task.data === 'object' && !Array.isArray(task.data) ? task.data : {};
     for (const key of ['seconds', 'duration']) {
       const v = d[key];
-      if ((typeof v === 'number' || typeof v === 'string' && v.trim()) && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 15) out[key] = v;
+      // Retrieval TaskView may omit model identity; request limits remain model-specific above.
+      if ((typeof v === 'number' || typeof v === 'string' && v.trim()) && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 30) out[key] = v;
     }
     if (typeof d.resolution === 'string' && ['480p', '720p', '1080p', '4k'].includes(d.resolution.toLowerCase())) out.resolution = d.resolution;
     if (task.status === 'FAILURE') out.error = { code: 'video_generation_failed', message: '视频生成失败，请检查提示词和参考素材；持续失败请联系管理员并提供任务编号。' };
