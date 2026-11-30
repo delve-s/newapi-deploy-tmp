@@ -1,0 +1,135 @@
+[
+  {
+    "alias": "Seedance2.0-fast-轻享-N13",
+    "target": "LG-sd2.0-fast-EC",
+    "spec": {
+      "resolutions": [
+        "720p"
+      ],
+      "min": 5,
+      "max": 15,
+      "exclude": [],
+      "images": 9,
+      "audios": 0,
+      "videos": 0,
+      "total": 9,
+      "minImages": 0,
+      "promptMax": 0,
+      "audioRequires": "",
+      "billingUnit": "requests"
+    },
+    "cost": {
+      "720p": "0.8"
+    },
+    "price": {
+      "720p": "1.04"
+    },
+    "expression": "tier(\"720p\", u(\"requests\") * 1.04)",
+    "unit": "requests",
+    "description": "按条计费，支持时长内每条同价。\n输出时长：5–15秒（整数），默认5秒。\n分辨率：720p，默认720p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9。\n参考素材：最多9张图片、0段音频、0段视频，合计最多9项。\n支持文生视频和参考图生成，不支持参考音频、参考视频。\n素材通过HTTPS文件直链传入。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.5-长时-N13",
+    "target": "P-sd25-720p-30s",
+    "spec": {
+      "resolutions": [
+        "720p"
+      ],
+      "min": 4,
+      "max": 30,
+      "exclude": [],
+      "images": 30,
+      "audios": 10,
+      "videos": 10,
+      "total": 50,
+      "minImages": 0,
+      "promptMax": 0,
+      "audioRequires": "",
+      "billingUnit": "requests"
+    },
+    "cost": {
+      "720p": "3.2"
+    },
+    "price": {
+      "720p": "4.16"
+    },
+    "expression": "tier(\"720p\", u(\"requests\") * 4.16)",
+    "unit": "requests",
+    "description": "按条计费，支持时长内每条同价。\n输出时长：4–30秒（整数），默认5秒。\n分辨率：720p，默认720p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9。\n参考素材：最多30张图片、10段音频、10段视频，合计最多50项。\n成片带声音；参考视频累计不超过30秒。\n可按素材数组顺序使用 @图1 / @音频1 / @视频1 引用。\n通常需5–20分钟，高峰可能更久，请继续查询同一任务。\n素材通过HTTPS文件直链传入。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.5-flash-N13",
+    "target": "L-Sd2.5--flash-10-5-5-支持人脸",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "min": 4,
+      "max": 30,
+      "exclude": [],
+      "images": 10,
+      "audios": 5,
+      "videos": 5,
+      "total": 20,
+      "minImages": 0,
+      "promptMax": 0,
+      "audioRequires": "",
+      "billingUnit": "seconds"
+    },
+    "cost": {
+      "480p": "0.15",
+      "720p": "0.3"
+    },
+    "price": {
+      "480p": "0.195",
+      "720p": "0.39"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.195) : tier(\"720p\", u(\"seconds\") * 0.39)",
+    "unit": "seconds",
+    "description": "按秒计费，按生成时长收费。\n输出时长：4–30秒（整数），默认5秒。\n分辨率：480p / 720p，默认720p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9。\n参考素材：最多10张图片、5段音频、5段视频，合计最多20项。\n参考音频、视频单段须大于2秒。\n素材通过HTTPS文件直链传入。",
+    "group": "video_value",
+    "canvas_category": "special"
+  },
+  {
+    "alias": "Seedance2.5-满参-N13",
+    "target": "L-Sd2.5-30-10-10-支持人脸",
+    "spec": {
+      "resolutions": [
+        "480p",
+        "720p",
+        "1080p"
+      ],
+      "min": 4,
+      "max": 30,
+      "exclude": [],
+      "images": 30,
+      "audios": 10,
+      "videos": 10,
+      "total": 50,
+      "minImages": 0,
+      "promptMax": 0,
+      "audioRequires": "",
+      "billingUnit": "seconds"
+    },
+    "cost": {
+      "480p": "0.3",
+      "720p": "0.45",
+      "1080p": "0.8"
+    },
+    "price": {
+      "480p": "0.39",
+      "720p": "0.585",
+      "1080p": "1.04"
+    },
+    "expression": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.39) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.585) : tier(\"1080p\", u(\"seconds\") * 1.04)",
+    "unit": "seconds",
+    "description": "按秒计费，按生成时长收费。\n输出时长：4–30秒（整数），默认5秒。\n分辨率：480p / 720p / 1080p，默认720p。\n画幅：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9。\n参考素材：最多30张图片、10段音频、10段视频，合计最多50项。\n参考音频、视频单段须大于2秒。\n素材通过HTTPS文件直链传入。",
+    "group": "video_value",
+    "canvas_category": "special"
+  }
+]
