@@ -44,7 +44,7 @@ manifest = {
     'version': os.environ['RELEASE_VERSION'],
     'source_commit': os.environ['GITHUB_SHA'],
     'upstream': 'https://github.com/QuantumNous/new-api',
-    'upstream_base': 'v1.0.0-rc.51',
+    'upstream_base': 'v1.0.0-rc.52',
     'platform': 'linux/amd64',
     'image': os.environ['IMAGE_REFERENCE'],
     'archive_tag': os.environ['IMAGE'] + ':' + os.environ['RELEASE_VERSION'],
@@ -60,7 +60,7 @@ cp LICENSE NOTICE THIRD-PARTY-LICENSES.md release-assets/
     LICENSE NOTICE THIRD-PARTY-LICENSES.md > SHA256SUMS
 )
 cat > release-assets/notes.md <<EOF
-Private New API build based on QuantumNous/new-api v1.0.0-rc.51.
+Private New API build based on QuantumNous/new-api v1.0.0-rc.52.
 
 Source commit: $GITHUB_SHA
 

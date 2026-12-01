@@ -79,6 +79,7 @@ jobs:
             go.sum
             relaykit/go.sum
             tokenkit/go.sum
+            pluginkit/go.sum
       - name: Authentication and session regressions on an isolated database
         run: |
           mkdir -p web/dist
