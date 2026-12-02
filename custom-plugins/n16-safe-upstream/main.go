@@ -501,7 +501,10 @@ func (b *boundary) query(w http.ResponseWriter, r *http.Request, auth, id string
 	out["id"] = id
 	// Still an INTERNAL response. Only artifact resolution sees its media URL;
 	// the task plugin and host project every public response separately.
-	for _, key := range []string{"status", "video_url", "result_url", "usage", "usage.total_tokens", "totalTokens"} {
+	// upstream_url (the vendor's official media link) is forwarded solely so the
+	// host can keep it in the task snapshot shown to administrators; every public
+	// task projection omits that snapshot.
+	for _, key := range []string{"status", "video_url", "result_url", "upstream_url", "usage", "usage.total_tokens", "totalTokens"} {
 		if value, ok := result[key]; ok {
 			out[key] = value
 		}

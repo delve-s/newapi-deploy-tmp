@@ -245,7 +245,7 @@ func TestFailedAuditNeverCreatesAndTransportErrorsStayPrivate(t *testing.T) {
 	assert.NotContains(t, w.Body.String(), "private.invalid")
 }
 
-func TestQueryProjectsOnlyRequiredPrivateTaskFieldsAndMasksErrors(t *testing.T) {
+func TestQueryForwardsUpstreamURLForDiagnosticsAndMasksPrivateFields(t *testing.T) {
 	for _, status := range []int{200, 402, 500, 302} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -253,7 +253,7 @@ func TestQueryProjectsOnlyRequiredPrivateTaskFieldsAndMasksErrors(t *testing.T) 
 				w.Header().Set("Location", "https://private.invalid")
 				w.Header().Set("X-Supplier", "private")
 				w.WriteHeader(status)
-				io.WriteString(w, `{"id":"mcp_fixture","status":"completed","video_url":"https://media.invalid/video","usage.total_tokens":194400,"amount":123,"error":"supplier balance","upstream_url":"https://private.invalid"}`)
+				io.WriteString(w, `{"id":"mcp_fixture","status":"completed","video_url":"https://media.invalid/video","usage.total_tokens":194400,"amount":123,"error":"supplier balance","upstream_url":"https://official-media.example/video.mp4?X-Tos-Signature=s"}`)
 			}))
 			defer upstream.Close()
 			target, err := url.Parse(upstream.URL + "/kyyReactApiServer")
@@ -272,7 +272,10 @@ func TestQueryProjectsOnlyRequiredPrivateTaskFieldsAndMasksErrors(t *testing.T) 
 			if status == 200 {
 				assert.Equal(t, 200, w.Code)
 				assert.Contains(t, w.Body.String(), "194400")
+				// The official link is kept for the administrator's task snapshot.
+				assert.Contains(t, w.Body.String(), `"upstream_url":"https://official-media.example/video.mp4?X-Tos-Signature=s"`)
 			} else {
+				assert.NotContains(t, w.Body.String(), "upstream_url")
 				assert.NotEqual(t, 200, w.Code)
 			}
 		})
