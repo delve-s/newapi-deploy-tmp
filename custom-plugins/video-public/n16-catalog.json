@@ -78,30 +78,30 @@
     },
     {
       "model": "Seedance2.5-N16",
-      "discount": 0.72,
-      "tags": "视频,7.2折",
+      "discount": 0.68,
+      "tags": "视频,6.8折",
       "groups": [
         "video_stable"
       ],
       "enabled": false,
       "plugin": "n16-video",
       "billing_mode": "tiered_expr",
-      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 30.24 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 50.4 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 30.24 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 50.4 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 33.12 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 55.44 / 1000000)",
+      "expression": "u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"480p-reference\", u(\"output_tokens\") * 28.56 / 1000000) : u(\"resolution\") == \"480p\" && u(\"has_reference_video\") == \"no\" ? tier(\"480p-plain\", u(\"output_tokens\") * 47.6 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"720p-reference\", u(\"output_tokens\") * 28.56 / 1000000) : u(\"resolution\") == \"720p\" && u(\"has_reference_video\") == \"no\" ? tier(\"720p-plain\", u(\"output_tokens\") * 47.6 / 1000000) : u(\"resolution\") == \"1080p\" && u(\"has_reference_video\") == \"yes\" ? tier(\"1080p-reference\", u(\"output_tokens\") * 31.28 / 1000000) : tier(\"1080p-plain\", u(\"output_tokens\") * 52.36 / 1000000)",
       "prices_cny_per_million": {
         "480p": {
-          "no_reference_video": 50.4,
-          "with_reference_video": 30.24
+          "no_reference_video": 47.6,
+          "with_reference_video": 28.56
         },
         "720p": {
-          "no_reference_video": 50.4,
-          "with_reference_video": 30.24
+          "no_reference_video": 47.6,
+          "with_reference_video": 28.56
         },
         "1080p": {
-          "no_reference_video": 55.44,
-          "with_reference_video": 33.12
+          "no_reference_video": 52.36,
+          "with_reference_video": 31.28
         }
       },
-      "description": "一秒低至 ¥0.4838 | 官方满血满参"
+      "description": "一秒低至 ¥0.4570 | 官方满血满参"
     }
   ]
 }

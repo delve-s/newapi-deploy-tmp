@@ -164,10 +164,18 @@ test('token profiles and sale catalogue use the intended public discount and sta
   assert.ok(!mini.expression.includes('1.0712328767123289'));
   for(const m of catalog.models) {
     assert.deepEqual(m.groups,['video_stable']);
-    assert.ok(m.tags.includes({'0.32':'3.2折','0.42':'4.2折','0.68':'6.8折','0.72':'7.2折'}[m.discount]));
+    assert.ok(m.tags.includes({'0.32':'3.2折','0.42':'4.2折','0.68':'6.8折'}[m.discount]));
     assert.ok(m.expression.includes('/ 1000000'));
     assert.ok(!/second|duration|cost|procurement/.test(m.expression));
   }
+  const sd25=catalog.models.find(x=>x.model==='Seedance2.5-N16');
+  assert.equal(sd25.discount,0.68);
+  assert.deepEqual(sd25.prices_cny_per_million,{
+    '480p':{no_reference_video:47.6,with_reference_video:28.56},
+    '720p':{no_reference_video:47.6,with_reference_video:28.56},
+    '1080p':{no_reference_video:52.36,with_reference_video:31.28},
+  });
+  assert.equal(sd25.description,'一秒低至 ¥0.4570 | 官方满血满参');
   const metadata=JSON.stringify(plugin.meta);
   for(const marker of ['globalaiopc','aizfw','zcbservice','sd_2.0_mini_discount']) assert.ok(!metadata.includes(marker));
 });
