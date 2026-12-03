@@ -439,6 +439,11 @@ export interface TaskLog {
     request_id?: string
     request_path?: string
     task_plugin?: TaskPluginInfo
+    // Administrator's success-rate classification of a failed task.
+    metric_status?: 'excluded' | 'counted'
+    metric_reason?: string
+    metric_operator?: string
+    metric_updated_at?: number
   }
   root_info?: {
     task_plugin?: TaskPluginRuntimeInfo

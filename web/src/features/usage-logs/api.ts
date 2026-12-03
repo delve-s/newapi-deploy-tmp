@@ -65,6 +65,21 @@ export async function getVideoRequestRecord(params: {
   if (!response.data.success) throw createServerError(response.data)
   return response.data.data
 }
+// Administrators classify a failed task as user-caused so the model-square
+// success rate ignores it. The task itself is never changed for the user.
+export async function updateTaskMetricStatus(
+  taskId: string,
+  status: 'excluded' | 'counted',
+  reason: string
+): Promise<{ task_id: string; metric_status: string }> {
+  const response = await api.put(
+    `/api/task/${encodeURIComponent(taskId)}/metric-status`,
+    { status, reason }
+  )
+  if (!response.data.success) throw createServerError(response.data)
+  return response.data.data
+}
+
 // ============================================================================
 // Generic API Helpers
 // ============================================================================

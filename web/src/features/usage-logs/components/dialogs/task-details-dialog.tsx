@@ -18,15 +18,21 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Shield01Icon, Wrench01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
+import { updateTaskMetricStatus } from '../../api'
 import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
 import { resolveTaskDetailAccess } from '../../lib/task-details'
 import type { TaskLog } from '../../types'
@@ -73,6 +79,98 @@ function DetailSection(props: {
 
 function formatTaskTimestamp(value?: number): string {
   return value ? formatTimestampToDate(value, 'seconds') : '-'
+}
+
+// Administrators classify a failed task as user-caused so the model-square
+// success rate ignores it. The task status, fail reason and billing that the
+// user sees never change; the decision is audited on the server.
+function TaskMetricStatusSection(props: { log: TaskLog }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [reason, setReason] = useState('')
+  const [pending, setPending] = useState(false)
+  const metric = props.log.admin_info
+  const excluded = metric?.metric_status === 'excluded'
+
+  const submit = async () => {
+    setPending(true)
+    try {
+      await updateTaskMetricStatus(
+        props.log.task_id,
+        excluded ? 'counted' : 'excluded',
+        reason.trim()
+      )
+      toast.success(
+        excluded
+          ? t('Restored to the success-rate sample')
+          : t('Excluded from the success-rate sample')
+      )
+      setReason('')
+      await queryClient.invalidateQueries({ queryKey: ['logs'] })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <DetailSection
+      label={t('Success-rate classification')}
+      icon={
+        <HugeiconsIcon
+          icon={Shield01Icon}
+          className='size-3.5 text-violet-500'
+          strokeWidth={2}
+        />
+      }
+    >
+      <DetailRow
+        label={t('Status')}
+        value={
+          excluded ? t('Excluded as user-side error') : t('Counted as a failure')
+        }
+      />
+      {metric?.metric_reason ? (
+        <DetailRow label={t('Reason')} value={metric.metric_reason} />
+      ) : null}
+      {metric?.metric_operator && metric.metric_updated_at ? (
+        <DetailRow
+          label={t('Operator')}
+          value={`${metric.metric_operator} · ${formatTaskTimestamp(metric.metric_updated_at)}`}
+        />
+      ) : null}
+      {excluded ? null : (
+        <Textarea
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          rows={2}
+          maxLength={200}
+          placeholder={t(
+            'Describe why this failure is user-caused (required, 2-200 characters)'
+          )}
+        />
+      )}
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button
+          type='button'
+          size='sm'
+          variant={excluded ? 'outline' : 'default'}
+          disabled={pending || (!excluded && reason.trim().length < 2)}
+          onClick={submit}
+        >
+          {excluded
+            ? t('Restore to success rate')
+            : t('Mark as user-side error')}
+        </Button>
+        <span className='text-muted-foreground text-xs'>
+          {t(
+            'Only changes the model-square success rate. The user still sees this task as failed.'
+          )}
+        </span>
+      </div>
+    </DetailSection>
+  )
 }
 
 interface TaskDetailsDialogProps {
@@ -226,6 +324,10 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
               </>
             ) : null}
           </DetailSection>
+        ) : null}
+
+        {props.isAdmin && props.log.status === 'FAILURE' ? (
+          <TaskMetricStatusSection log={props.log} />
         ) : null}
 
         {props.isRoot && props.log.root_info ? (

@@ -3,6 +3,7 @@ package perfmetrics
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -73,14 +74,87 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 // transition, after the polling status CAS is won. Latency is the end-to-end
 // task duration (second resolution, unlike the ms-resolution relay samples);
 // throughput is only present when the provider reports tokens.
-func RecordTaskResult(task *model.Task, result *relaycommon.TaskInfo) {
-	if task == nil {
-		return
-	}
+// taskSampleModel is the model name a task's health sample is recorded under.
+func taskSampleModel(task *model.Task) string {
 	modelName := task.Properties.OriginModelName
 	if bc := task.PrivateData.BillingContext; bc != nil && bc.OriginModelName != "" {
 		modelName = bc.OriginModelName
 	}
+	return modelName
+}
+
+// AdjustTaskSample removes (delta -1) or restores (delta +1) the terminal
+// failure sample of a task from its hourly bucket. The current hour lives in
+// the hot bucket and Redis; completed hours are persisted in perf_metrics.
+// It never touches the task itself. Buckets only keep counters, so callers
+// must make the operation idempotent per task (never exclude the same task
+// twice without restoring it in between); UpdateTaskMetricStatus does.
+func AdjustTaskSample(task *model.Task, delta int64) error {
+	if task == nil || (delta != -1 && delta != 1) {
+		return errors.New("invalid task sample adjustment")
+	}
+	if !perf_metrics_setting.GetSetting().Enabled {
+		return nil
+	}
+	if task.FinishTime <= 0 || taskSampleModel(task) == "" {
+		return errors.New("task has no recorded sample")
+	}
+	group := task.Group
+	if group == "" {
+		group = "default"
+	}
+	key := bucketKey{model: taskSampleModel(task), group: group, bucketTs: bucketStart(task.FinishTime)}
+	if adjustHotBucket(key, delta) {
+		adjustRedisBucket(key, delta)
+		return nil
+	}
+	return model.AdjustPerfMetricRequestCount(key.model, key.group, key.bucketTs, delta)
+}
+
+// adjustHotBucket reports whether the hot bucket still holds the sample, in
+// which case the adjustment is applied in memory and the later flush persists it.
+func adjustHotBucket(key bucketKey, delta int64) bool {
+	value, ok := hotBuckets.Load(key)
+	if !ok {
+		return false
+	}
+	bucket := value.(*atomicBucket)
+	if delta > 0 {
+		bucket.requestCount.Add(1)
+		return true
+	}
+	for {
+		current := bucket.requestCount.Load()
+		if current <= 0 {
+			return false
+		}
+		if bucket.requestCount.CompareAndSwap(current, current-1) {
+			return true
+		}
+	}
+}
+
+func adjustRedisBucket(key bucketKey, delta int64) {
+	if !common.RedisEnabled || common.RDB == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	redisKey := redisBucketKey(key)
+	if delta < 0 {
+		current, err := common.RDB.HGet(ctx, redisKey, "req").Int64()
+		if err != nil || current <= 0 {
+			return
+		}
+	}
+	common.RDB.HIncrBy(ctx, redisKey, "req", delta)
+}
+
+func RecordTaskResult(task *model.Task, result *relaycommon.TaskInfo) {
+	if task == nil {
+		return
+	}
+	modelName := taskSampleModel(task)
 	endTs := task.FinishTime
 	if endTs <= 0 {
 		endTs = time.Now().Unix()

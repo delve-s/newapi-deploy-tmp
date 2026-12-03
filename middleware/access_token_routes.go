@@ -266,12 +266,13 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"DELETE /api/prefill_group/:id": accessTokenScopeRule("group:write"),
 
 	// router/api-router.go: /api/mj, /api/task
-	"GET /api/mj/self":                 accessTokenScopeRule("usage:read"),
-	"GET /api/mj/":                     accessTokenScopeRule("log:read"),
-	"GET /api/task/self":               accessTokenScopeRule("usage:read"),
-	"GET /api/task/request-body":       accessTokenSessionRule,
-	"GET /api/task":                    accessTokenScopeRule("log:read"),
-	"GET /api/task/:task_id/artifacts": accessTokenScopeRule("usage:read"),
+	"GET /api/mj/self":                     accessTokenScopeRule("usage:read"),
+	"GET /api/mj/":                         accessTokenScopeRule("log:read"),
+	"GET /api/task/self":                   accessTokenScopeRule("usage:read"),
+	"GET /api/task/request-body":           accessTokenSessionRule,
+	"GET /api/task":                        accessTokenScopeRule("log:read"),
+	"GET /api/task/:task_id/artifacts":     accessTokenScopeRule("usage:read"),
+	"PUT /api/task/:task_id/metric-status": accessTokenScopeRule("ops:write"),
 
 	// router/api-router.go: /api/vendors, /api/models (admin)
 	"POST /api/vendors/operations/preview":  accessTokenScopeRule("model:read"),
