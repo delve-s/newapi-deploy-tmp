@@ -83,6 +83,12 @@ type TaskAdminInfo struct {
 	RequestID   string          `json:"request_id,omitempty"`
 	RequestPath string          `json:"request_path,omitempty"`
 	TaskPlugin  *TaskPluginInfo `json:"task_plugin,omitempty"`
+	// MetricStatus is the administrator's success-rate classification of a
+	// failed task: "excluded" or "counted". It is never part of a public view.
+	MetricStatus    string `json:"metric_status,omitempty"`
+	MetricReason    string `json:"metric_reason,omitempty"`
+	MetricOperator  string `json:"metric_operator,omitempty"`
+	MetricUpdatedAt int64  `json:"metric_updated_at,omitempty"`
 }
 
 type TaskRootInfo struct {

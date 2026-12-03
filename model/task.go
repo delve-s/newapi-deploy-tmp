@@ -141,6 +141,24 @@ type TaskPrivateData struct {
 	// RequestPlugins is set when a request plugin instance may report the
 	// task: the task reports once, at its final state.
 	RequestPlugins *TaskRequestPlugins `json:"request_plugins,omitempty"`
+	// Metric records an administrator's success-rate classification of a
+	// failed task. It only changes the model-square sample; the task outcome,
+	// fail reason and billing that the user sees are untouched.
+	Metric *TaskMetricStatus `json:"metric,omitempty"`
+}
+
+const (
+	// TaskMetricStatusExcluded removes a failed task from the success-rate sample.
+	TaskMetricStatusExcluded = "excluded"
+	// TaskMetricStatusCounted keeps or restores a failed task in the sample.
+	TaskMetricStatusCounted = "counted"
+)
+
+type TaskMetricStatus struct {
+	Status    string `json:"status"`
+	Reason    string `json:"reason,omitempty"`
+	Operator  string `json:"operator,omitempty"`
+	UpdatedAt int64  `json:"updated_at"`
 }
 
 // TaskRequestPlugins is what the report of a task needs from its
@@ -245,7 +263,7 @@ func (p TaskPrivateData) Value() (driver.Value, error) {
 		p.Execution == nil && p.BillingSource == "" && p.SubscriptionId == 0 &&
 		p.TokenId == 0 && p.NodeName == "" && p.BillingContext == nil &&
 		!p.ResponsesBackground && len(p.PluginState) == 0 && p.PollFailures == 0 &&
-		!p.ResultDiscarded && p.RequestPlugins == nil {
+		!p.ResultDiscarded && p.RequestPlugins == nil && p.Metric == nil {
 		return nil, nil
 	}
 	// 同 Properties.Value:string 避免 PG simple protocol 的 bytea 编码。
@@ -490,6 +508,25 @@ func GetByTaskId(userId int, taskId string) (*Task, bool, error) {
 		return nil, false, err
 	}
 	return task, exist, err
+}
+
+// GetTaskByTaskIdAny loads a task by its public id for administrators,
+// regardless of the owning user.
+func GetTaskByTaskIdAny(taskId string) (*Task, error) {
+	if taskId == "" {
+		return nil, nil
+	}
+	var task Task
+	err := DB.Where("task_id = ?", taskId).First(&task).Error
+	if err != nil {
+		return nil, err
+	}
+	return &task, nil
+}
+
+// UpdateTaskPrivateData persists the private task state only.
+func UpdateTaskPrivateData(task *Task) error {
+	return DB.Model(&Task{}).Where("id = ?", task.ID).Update("private_data", task.PrivateData).Error
 }
 
 func GetByTaskIdsForPlatforms(userID int, platforms []constant.TaskPlatform, taskIDs []string) ([]*Task, error) {

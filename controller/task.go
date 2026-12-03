@@ -550,7 +550,13 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int) []*dto.TaskD
 					}
 				}
 			}
-			if adminInfo.RequestID != "" || adminInfo.RequestPath != "" || adminInfo.TaskPlugin != nil {
+			if metric := task.PrivateData.Metric; metric != nil {
+				adminInfo.MetricStatus = metric.Status
+				adminInfo.MetricReason = metric.Reason
+				adminInfo.MetricOperator = metric.Operator
+				adminInfo.MetricUpdatedAt = metric.UpdatedAt
+			}
+			if adminInfo.RequestID != "" || adminInfo.RequestPath != "" || adminInfo.TaskPlugin != nil || adminInfo.MetricStatus != "" {
 				item.AdminInfo = adminInfo
 			}
 		}

@@ -378,3 +378,73 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 		})
 	}
 }
+
+// An administrator may exclude a failed task from the success-rate sample and
+// restore it later. The hot bucket and a persisted bucket each move by exactly
+// one request, repeated exclusion never goes negative, and the task itself is
+// never modified by the adjustment.
+func TestAdjustTaskSampleExcludesAndRestoresFailure(t *testing.T) {
+	oldDB, oldPath, oldMaster, oldRedis := model.DB, common.SQLitePath, common.IsMasterNode, common.RedisEnabled
+	oldType, oldLogType := common.MainDatabaseType(), common.LogDatabaseType()
+	common.SQLitePath, common.IsMasterNode, common.RedisEnabled = filepath.Join(t.TempDir(), "perf.db"), false, false
+	hotBuckets.Clear()
+	t.Cleanup(func() {
+		model.DB, common.SQLitePath, common.IsMasterNode, common.RedisEnabled = oldDB, oldPath, oldMaster, oldRedis
+		common.SetDatabaseTypes(oldType, oldLogType)
+		hotBuckets.Clear()
+	})
+	t.Setenv("SQL_DSN", "")
+	require.NoError(t, model.InitDB())
+	db := model.DB
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.Migrator().DropTable(&model.PerfMetric{}))
+	require.NoError(t, db.AutoMigrate(&model.PerfMetric{}))
+
+	now := time.Now().Unix()
+	properties := model.Properties{OriginModelName: "video-model"}
+	failed := &model.Task{Status: model.TaskStatusFailure, Group: "a", FinishTime: now, Properties: properties}
+	RecordTaskResult(failed, relaycommon.FailTaskInfo("user material invalid"))
+	RecordTaskResult(&model.Task{Status: model.TaskStatusSuccess, Group: "a", FinishTime: now, Properties: properties}, nil)
+	rate := func() float64 {
+		result, err := Query(QueryParams{Model: "video-model", Hours: 24})
+		require.NoError(t, err)
+		if result.Summary == nil {
+			return -1
+		}
+		return result.Summary.SuccessRate
+	}
+	require.InDelta(t, 50.0, rate(), 0.01)
+
+	require.NoError(t, AdjustTaskSample(failed, -1))
+	require.InDelta(t, 100.0, rate(), 0.01)
+	require.Equal(t, "FAILURE", string(failed.Status), "adjustment must not touch the task")
+
+	// Restore and exclude again: the hot bucket moves by one each way.
+	require.NoError(t, AdjustTaskSample(failed, 1))
+	require.InDelta(t, 50.0, rate(), 0.01)
+	require.NoError(t, AdjustTaskSample(failed, -1))
+	require.InDelta(t, 100.0, rate(), 0.01)
+
+	// Already flushed buckets are adjusted in the database.
+	hour := now - now%3600 - 3600
+	require.NoError(t, model.UpsertPerfMetric(&model.PerfMetric{ModelName: "video-model", Group: "a", BucketTs: hour, RequestCount: 3, SuccessCount: 2}))
+	flushed := &model.Task{Status: model.TaskStatusFailure, Group: "a", FinishTime: hour + 60, Properties: properties}
+	require.NoError(t, AdjustTaskSample(flushed, -1))
+	rows, err := model.GetPerfMetrics("video-model", "a", hour, hour)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, int64(2), rows[0].RequestCount)
+	assert.Equal(t, int64(2), rows[0].SuccessCount)
+	require.NoError(t, AdjustTaskSample(flushed, 1))
+	rows, err = model.GetPerfMetrics("video-model", "a", hour, hour)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, int64(3), rows[0].RequestCount)
+
+	// Tasks without a recorded sample and invalid deltas are rejected.
+	assert.Error(t, AdjustTaskSample(&model.Task{Status: model.TaskStatusFailure, FinishTime: 0}, -1))
+	assert.Error(t, AdjustTaskSample(failed, 0))
+	assert.Error(t, AdjustTaskSample(nil, -1))
+}

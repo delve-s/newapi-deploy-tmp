@@ -48,6 +48,21 @@ func UpsertPerfMetric(metric *PerfMetric) error {
 	}).Create(metric).Error
 }
 
+// AdjustPerfMetricRequestCount moves one persisted bucket's request count by
+// delta. Negative values stop at zero so excluding a sample twice is harmless;
+// positive values insert the bucket when it does not exist yet.
+func AdjustPerfMetricRequestCount(modelName, group string, bucketTs int64, delta int64) error {
+	if delta == 0 {
+		return nil
+	}
+	if delta > 0 {
+		return UpsertPerfMetric(&PerfMetric{ModelName: modelName, Group: group, BucketTs: bucketTs, RequestCount: delta})
+	}
+	return DB.Model(&PerfMetric{}).
+		Where("model_name = ? AND "+commonGroupCol+" = ? AND bucket_ts = ? AND request_count > 0", modelName, group, bucketTs).
+		Update("request_count", gorm.Expr("request_count - 1")).Error
+}
+
 func GetPerfMetrics(modelName string, group string, startTs int64, endTs int64) ([]PerfMetric, error) {
 	var metrics []PerfMetric
 	query := DB.Model(&PerfMetric{}).
