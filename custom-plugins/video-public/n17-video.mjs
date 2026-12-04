@@ -1,7 +1,7 @@
 const models = {
   'Seedance2.0-N17': { target: 'seedance2.0-A', min: 4, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p', '1080p', '4k'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'Auto'], frames: true },
   'Seedance2.0-fast-N17': { target: 'seedance2.0-fast-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: true },
-  'Seedance2.0-mini-N17': { target: 'seedance2.0-mini-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
+  'Seedance2.0-mini-N17': { target: 'seedance2.0-mini-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false, frameFallback: true },
   'Seedance2.5-N17': { target: 'seedance2.5-A', min: 4, max: 30, promptMax: 10000, limits: { image: 30, video: 10, audio: 10, total: 50 }, resolutions: ['480p', '720p', '1080p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], frames: true },
   'Seedance2.5-flash-N17': { target: 'seedance2.5-flash-A', min: 4, max: 30, promptMax: 10000, limits: { image: 10, video: 5, audio: 5, total: 20 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: true },
 };
@@ -9,7 +9,7 @@ const secondsSchema = { type: 'number', unit: 'second', description: { en: 'Vide
 export const meta = {
   apiVersion: 1, key: 'n17-video', name: 'N17 视频', icon: 'text:N17',
   description: { en: 'N17 video task adapter', zh: 'N17 视频任务接口' },
-  version: '1.2.0', author: { name: 'DelveSoul' },
+  version: '1.3.0', author: { name: 'DelveSoul' },
   models: Object.keys(models), protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: { seconds: secondsSchema, resolution: { enum: ['480p', '720p'], description: { en: 'Output video resolution', zh: '输出视频分辨率' } } },
   usageProfiles: Object.entries(models).map(([name, spec]) => ({ models: [name], schema: { seconds: secondsSchema, resolution: { enum: spec.resolutions, description: { en: 'Output video resolution', zh: '输出视频分辨率' } } } })),
@@ -92,8 +92,15 @@ function normalize(req, model) {
     seen.add(r.source);counts[r.type]++;
     if (r.role !== 'reference') frames.push(r);
   }
+  // Models without supplier-side frame mode take a single start image as an ordinary reference instead, so
+  // canvas image-to-video nodes keep working with the reference semantics published in the catalog.
+  if (frames.length === 1 && frames[0].role === 'first_frame' && !spec.frames && spec.frameFallback) {
+    frames[0].role = 'reference';
+    req = { ...req, prompt: '@图' + counts.image + ' ' + req.prompt };
+    frames.length = 0;
+  }
   if (frames.length) {
-    if (!spec.frames) throw new Error('Frame mode is not supported by the selected model; submit images as references instead');
+    if (!spec.frames) throw new Error('Frame mode is not supported by the selected model; submit a single image as a reference instead');
     if (references.length !== frames.length) throw new Error('Frame mode cannot mix ordinary references');
     // The supplier accepts one first frame, or one first frame plus one last frame.
     const first = frames.filter(r => r.role === 'first_frame').length;
