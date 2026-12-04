@@ -146,9 +146,9 @@ test('frame mode is enabled for every model except mini and always sends the ada
     }
     assert.deepEqual(plugin.extractUsage(ctx({ references: [start], seconds: 6 }, { model })), { seconds: 6, resolution: '480p' });
   }
-  // Mini is the one model the supplier refuses frame mode for, in every transport.
+  // Mini is the one model the supplier refuses frame mode for: pairs and last frames stay rejected in every transport.
   for (const model of ['Seedance2.0-mini-N17']) {
-    for (const patch of [{ references: [start] }, { references: [start, end] }, { first_image: start.source }, { last_image: end.source }, { content: [{ type: 'text', text: 'a walking cat' }, { type: 'image_url', role: 'first_frame', image_url: { url: start.source } }] }]) {
+    for (const patch of [{ references: [start, end] }, { references: [end] }, { first_image: start.source, last_image: end.source }, { last_image: end.source }]) {
       assert.throws(() => submit(patch, { model }), /frame/i);
     }
   }
@@ -157,6 +157,34 @@ test('frame mode is enabled for every model except mini and always sends the ada
     assert.throws(() => submit({ aspect_ratio: 'adaptive' }, { model }), /aspect ratio/i);
     assert.throws(() => submit({ aspect_ratio: 'auto' }, { model }), /aspect ratio/i);
   }
+});
+
+test('mini submits a single start image as an ordinary reference with its citation', () => {
+  const start = { type: 'image', role: 'first_frame', source: 'https://media.example/start.png' };
+  const mini = { model: 'Seedance2.0-mini-N17' };
+  const expected = [{ type: 'image', role: 'reference', source: start.source }];
+  const out = submit({ references: [start], aspect_ratio: '16:9', prompt: 'a walking cat' }, mini).body;
+  assert.deepEqual(out.references, expected);
+  assert.equal(out.prompt, '@图1 a walking cat');
+  assert.equal(out.aspect_ratio, '16:9');
+  // Canvas transports: frame fields and content roles take the same reference path.
+  const viaField = submit({ first_image: start.source, ratio: '9:16' }, mini).body;
+  assert.deepEqual(viaField.references, expected);assert.equal(viaField.prompt, '@图1 a walking cat');assert.equal(viaField.aspect_ratio, '9:16');
+  const content = [{ type: 'text', text: 'a walking cat' }, { type: 'image_url', role: 'first_frame', image_url: { url: start.source } }];
+  assert.deepEqual(submit({ content }, mini).body.references, expected);
+  assert.equal(plugin.protocols.openai_video.decodeRequest({ model: mini.model, body: { kind: 'json', value: { content } } }).action, 'image_to_video');
+  // Existing references keep their numbers; the converted image is cited after them.
+  const mixed = submit({ prompt: '@图1 a walking cat', references: [{ type: 'image', role: 'reference', source: 'https://media.example/ref.png' }, start] }, mini).body;
+  assert.equal(mixed.prompt, '@图2 @图1 a walking cat');
+  assert.deepEqual(mixed.references.map(r => [r.source, r.role]), [['https://media.example/ref.png', 'reference'], [start.source, 'reference']]);
+  // An unreferenced ordinary reference is still rejected; only the converted image is cited automatically.
+  assert.throws(() => submit({ prompt: 'a walking cat', references: [{ type: 'image', role: 'reference', source: 'https://media.example/ref.png' }, start] }, mini), /reference/i);
+  // Reference submissions still need a fixed ratio: adaptive only exists in the supplier's frame mode.
+  assert.throws(() => submit({ first_image: start.source, aspect_ratio: 'Auto' }, mini), /aspect ratio/i);
+  // Frames stay frames on the frame-capable models: no silent conversion there.
+  assert.deepEqual(submit({ references: [start] }, { model: 'Seedance2.0-fast-N17' }).body.references, [start]);
+  assert.equal(submit({ references: [start] }, { model: 'Seedance2.0-fast-N17' }).body.aspect_ratio, 'adaptive');
+  assert.deepEqual(plugin.extractUsage(ctx({ first_image: start.source, seconds: 6 }, mini)), { seconds: 6, resolution: '480p' });
 });
 
 test('requires valid numbered citations for each ordinary reference', () => {

@@ -46,7 +46,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
   else:
    assert b.get('aspect_ratio') in ['16:9','9:16']
    if b.get('references'):
-    assert [(x['type'],x['role']) for x in b['references']]==[('image','reference'),('video','reference'),('audio','reference')]
+    # Either the catalog triple of ordinary references, or mini's converted single start image (cited first).
+    roles=[(x['type'],x['role']) for x in b['references']]
+    assert roles in ([('image','reference'),('video','reference'),('audio','reference')],[('image','reference')]), roles
+    if len(roles)==1:assert b['model']=='seedance2.0-mini-A' and b['prompt'].startswith('@图1 ')
   assert self.headers.get('Authorization')=='Bearer fixture-private-key'
   requests.append(b);(root/'requests.json').write_text(json.dumps(requests))
   if b.get('prompt')=='upstream-error':return self.reply({'error':{'message':'provider-canary.invalid '+b.get('model','')+' fixture-private-key'}},400)
@@ -84,7 +87,7 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
     new.execute('delete from abilities')
     for model in models:new.execute('insert into abilities ("group",model,channel_id,enabled,priority,weight) values (?,?,?,?,?,?)',('default',model,2,1,100,1))
     new.execute('update task_plugins set active=0')
-    new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',('n17-video',1,'1.2.0',SOURCE.decode(),SOURCE_HASH,'',1,1,int(time.time()),'isolated N13 request validation'))
+    new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',('n17-video',1,'1.3.0',SOURCE.decode(),SOURCE_HASH,'',1,1,int(time.time()),'isolated N13 request validation'))
     expr={r['alias']:r['expression'] for r in CATALOG}
     for k,v in {'fetch_setting.allowed_ports':'["8080"]','fetch_setting.domain_filter_mode':'true','fetch_setting.domain_list':json.dumps([mock]),'fetch_setting.allow_private_ip':'true','ServerAddress':'http://gateway.example.invalid','TaskPublicAddress':'http://gateway.example.invalid','log_setting.user_export_enabled':'true','billing_setting.billing_mode':json.dumps({m:'tiered_expr' for m in models}),
       'billing_setting.billing_expr':json.dumps(expr),'billing_setting.plugin_billing_expr':json.dumps({'n17-video::'+m:v for m,v in expr.items()}),'GroupRatio':'{"default":1}',
@@ -179,7 +182,16 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
             status,out,_=api('/v1/videos/'+out['id']);assert status==200 and out.get('seconds')==item['spec']['min'],out;public_clean(out)
         cases.append('first frame and first/last pair accepted with the adaptive ratio for every frame-capable model')
         frame_text=[{'type':'text','text':'isolated frame success'}]
-        rejected=[(mini_item,{'first_image':frame_start}),(mini_item,{'content':frame_text+[{'type':'image_url','role':'first_frame','image_url':{'url':frame_start}}]}),
+        # Mini has no supplier-side frame mode: a single start image is submitted as an ordinary reference with its citation.
+        for extra in [{'first_image':frame_start,'ratio':'16:9'},{'content':frame_text+[{'type':'image_url','role':'first_frame','image_url':{'url':frame_start}}],'aspect_ratio':'9:16'}]:
+            before=count();status,out,_=api('/v1/videos',{'model':mini_item['alias'],'prompt':'isolated frame success','seconds':mini_item['spec']['min'],'resolution':'480p',**extra})
+            assert status==200,(mini_item['alias'],status,out);public_clean(out);assert count()==before+1
+            sent=json.loads((root/'requests.json').read_text())[-1]
+            assert [(x['type'],x['role']) for x in sent['references']]==[('image','reference')] and sent['prompt']=='@图1 isolated frame success' and sent['aspect_ratio'] in ['16:9','9:16'],sent
+            row=terminal(out['id']);assert row['status']=='SUCCESS'
+            assert row['quota']==round(float(mini_item['price']['480p'])*mini_item['spec']['min']*500000),(mini_item['alias'],row['quota'])
+        cases.append('mini submits a single start image as a cited reference through both canvas transports')
+        rejected=[(mini_item,{'first_image':frame_start,'last_image':frame_end}),(mini_item,{'last_image':frame_end}),
           (frame_items[0],{'last_image':frame_end}),(frame_items[0],{'first_image':frame_start,'images':['https://media.example.invalid/ref.png']})]
         for item,extra in rejected:
             before=count();status,out,_=api('/v1/videos',{'model':item['alias'],'prompt':'isolated frame success','seconds':item['spec']['min'],'resolution':'480p',**extra})
