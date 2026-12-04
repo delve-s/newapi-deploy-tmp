@@ -25,7 +25,6 @@ test('2.5 models accept 4–30 seconds with only the five approved resolution ti
     for (const seconds of [3, 31, 4.5, -1, true]) assert.throws(() => submit({ seconds }, { model }), /duration/i);
     for (const resolution of ['4k', '2160p', '8k', ...(model.includes('flash') ? ['1080p'] : [])]) assert.throws(() => submit({ resolution }, { model }), /resolution/i);
     assert.throws(() => submit({ task_mode: 'extend' }, { model }), /task_mode/i);
-    assert.throws(() => submit({ first_image: 'https://media.example/frame.png', aspect_ratio: 'Auto' }, { model }), /frame/i);
     assert.throws(() => submit({ prompt: 'a'.repeat(10001) }, { model }), /prompt/i);
   }
   assert.equal(submit({ seconds: 30, aspect_ratio: '21:9' }, { model: 'Seedance2.5-N17' }).body.aspect_ratio, '21:9');
@@ -112,10 +111,52 @@ test('accepts documented reference aliases and preserves frame roles', () => {
   const refs = [{ type: 'image', role: 'first_frame', source: 'https://media.example/start.png' }, { type: 'image', role: 'last_frame', source: 'https://media.example/end.png' }];
   const standard = { model: 'Seedance2.0-N17' };
   assert.deepEqual(submit({ references: refs, aspect_ratio: 'Auto' }, standard).body.references, refs);
-  assert.throws(() => submit({ references: refs, aspect_ratio: '16:9' }, standard), /frame.*Auto/i);
+  assert.equal(submit({ references: refs, aspect_ratio: 'Auto' }, standard).body.aspect_ratio, 'adaptive');
+  assert.deepEqual(submit({ references: refs.slice(0, 1), aspect_ratio: 'Auto' }, standard).body.references, refs.slice(0, 1));
   assert.throws(() => submit({ references: [...refs, { type: 'image', role: 'reference', source: 'https://media.example/ref.png' }], aspect_ratio: 'Auto' }, standard), /frame.*mix/i);
   assert.throws(() => submit({ references: refs, aspect_ratio: 'Auto' }), /frame/i);
-  assert.throws(() => submit({ references: refs.slice(0, 1), aspect_ratio: 'Auto' }, standard), /frame.*pair/i);
+});
+
+test('frame mode is enabled for every model except mini and always sends the adaptive ratio', () => {
+  const start = { type: 'image', role: 'first_frame', source: 'https://media.example/start.png' };
+  const end = { type: 'image', role: 'last_frame', source: 'https://media.example/end.png' };
+  const frameModels = ['Seedance2.0-N17', 'Seedance2.0-fast-N17', 'Seedance2.5-N17', 'Seedance2.5-flash-N17'];
+  for (const model of frameModels) {
+    // A single first frame and a first/last pair are both accepted. A fixed ratio cannot be honoured in
+    // frame mode, so Auto, adaptive and every explicit ratio reach the supplier as "adaptive".
+    for (const ratio of [undefined, 'Auto', 'auto', 'adaptive', '16:9', '9:16']) {
+      const patch = ratio === undefined ? {} : { aspect_ratio: ratio };
+      const single = submit({ ...patch, references: [start] }, { model });
+      assert.deepEqual(single.body.references, [start]);
+      assert.equal(single.body.aspect_ratio, 'adaptive', model + ' ' + ratio);
+      const pair = submit({ ...patch, references: [start, end] }, { model });
+      assert.deepEqual(pair.body.references, [start, end]);
+      assert.equal(pair.body.aspect_ratio, 'adaptive', model + ' ' + ratio);
+    }
+    // Canvas transports: frame fields and content roles both keep the frame semantics.
+    assert.equal(submit({ first_image: start.source, last_image: end.source, ratio: '9:16' }, { model }).body.aspect_ratio, 'adaptive');
+    const content = [{ type: 'text', text: 'a walking cat' }, { type: 'image_url', role: 'first_frame', image_url: { url: start.source } }];
+    const transported = submit({ content, aspect_ratio: '16:9' }, { model }).body;
+    assert.deepEqual(transported.references, [start]);
+    assert.equal(transported.aspect_ratio, 'adaptive');
+    assert.equal(plugin.protocols.openai_video.decodeRequest({ model, body: { kind: 'json', value: { content, aspect_ratio: '16:9' } } }).action, 'image_to_video');
+    // A last frame alone, repeated frames and frames mixed with references are rejected before submission.
+    for (const references of [[end], [start, { ...start, source: 'https://media.example/start-2.png' }], [start, end, { ...end, source: 'https://media.example/end-2.png' }], [start, end, { type: 'image', role: 'reference', source: 'https://media.example/ref.png' }]]) {
+      assert.throws(() => submit({ references }, { model }), /frame/i);
+    }
+    assert.deepEqual(plugin.extractUsage(ctx({ references: [start], seconds: 6 }, { model })), { seconds: 6, resolution: '480p' });
+  }
+  // Mini is the one model the supplier refuses frame mode for, in every transport.
+  for (const model of ['Seedance2.0-mini-N17']) {
+    for (const patch of [{ references: [start] }, { references: [start, end] }, { first_image: start.source }, { last_image: end.source }, { content: [{ type: 'text', text: 'a walking cat' }, { type: 'image_url', role: 'first_frame', image_url: { url: start.source } }] }]) {
+      assert.throws(() => submit(patch, { model }), /frame/i);
+    }
+  }
+  // Outside frame mode the fixed ratio lists still apply: adaptive is a frame-only supplier mode.
+  for (const model of ['Seedance2.0-fast-N17', 'Seedance2.5-N17', 'Seedance2.5-flash-N17', 'Seedance2.0-mini-N17']) {
+    assert.throws(() => submit({ aspect_ratio: 'adaptive' }, { model }), /aspect ratio/i);
+    assert.throws(() => submit({ aspect_ratio: 'auto' }, { model }), /aspect ratio/i);
+  }
 });
 
 test('requires valid numbered citations for each ordinary reference', () => {

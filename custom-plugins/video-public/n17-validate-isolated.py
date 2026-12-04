@@ -38,9 +38,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
  def do_POST(self):
   b=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
   assert b['model'] in ['seedance2.0-A','seedance2.0-fast-A','seedance2.0-mini-A','seedance2.5-A','seedance2.5-flash-A']
-  assert b.get('aspect_ratio') in ['16:9','9:16'] and 'ratio' not in b
-  if b.get('references'):
-   assert [(x['type'],x['role']) for x in b['references']]==[('image','reference'),('video','reference'),('audio','reference')]
+  frames=[x for x in b.get('references',[]) if x.get('role') in ('first_frame','last_frame')]
+  assert 'ratio' not in b
+  if frames:
+   # Supplier frame-mode contract: adaptive ratio only, one first frame or a first/last pair, no ordinary references.
+   assert b.get('aspect_ratio')=='adaptive' and len(frames)==len(b['references']) and [x['role'] for x in frames] in (['first_frame'],['first_frame','last_frame']) and all(x['type']=='image' for x in frames)
+  else:
+   assert b.get('aspect_ratio') in ['16:9','9:16']
+   if b.get('references'):
+    assert [(x['type'],x['role']) for x in b['references']]==[('image','reference'),('video','reference'),('audio','reference')]
   assert self.headers.get('Authorization')=='Bearer fixture-private-key'
   requests.append(b);(root/'requests.json').write_text(json.dumps(requests))
   if b.get('prompt')=='upstream-error':return self.reply({'error':{'message':'provider-canary.invalid '+b.get('model','')+' fixture-private-key'}},400)
@@ -78,7 +84,7 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
     new.execute('delete from abilities')
     for model in models:new.execute('insert into abilities ("group",model,channel_id,enabled,priority,weight) values (?,?,?,?,?,?)',('default',model,2,1,100,1))
     new.execute('update task_plugins set active=0')
-    new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',('n17-video',1,'1.1.0',SOURCE.decode(),SOURCE_HASH,'',1,1,int(time.time()),'isolated N13 request validation'))
+    new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',('n17-video',1,'1.2.0',SOURCE.decode(),SOURCE_HASH,'',1,1,int(time.time()),'isolated N13 request validation'))
     expr={r['alias']:r['expression'] for r in CATALOG}
     for k,v in {'fetch_setting.allowed_ports':'["8080"]','fetch_setting.domain_filter_mode':'true','fetch_setting.domain_list':json.dumps([mock]),'fetch_setting.allow_private_ip':'true','ServerAddress':'http://gateway.example.invalid','TaskPublicAddress':'http://gateway.example.invalid','log_setting.user_export_enabled':'true','billing_setting.billing_mode':json.dumps({m:'tiered_expr' for m in models}),
       'billing_setting.billing_expr':json.dumps(expr),'billing_setting.plugin_billing_expr':json.dumps({'n17-video::'+m:v for m,v in expr.items()}),'GroupRatio':'{"default":1}',
@@ -154,6 +160,31 @@ tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain('/mock/gateway/m
                         assert out.get('resolution')==resolution,'public resolution lost'
                         assert out.get('seconds')==item['spec']['max'],'public duration lost'
                 cases.append(item['alias']+' '+resolution+' duration quota and private public views')
+        # Frame mode: every model except mini takes a first frame or a first/last pair. The supplier's frame
+        # mode only accepts the adaptive ratio, so the caller's fixed ratio is replaced before submission.
+        frame_items=[item for item in CATALOG if 'mini' not in item['alias']]
+        mini_item=next(item for item in CATALOG if 'mini' in item['alias'])
+        frame_start='https://media.example.invalid/start.png';frame_end='https://media.example.invalid/end.png'
+        frame_cases=[(item,{'first_image':frame_start,'ratio':'16:9'},['first_frame']) for item in frame_items]
+        frame_cases+=[(frame_items[0],{'first_image':frame_start,'last_image':frame_end,'aspect_ratio':'Auto'},['first_frame','last_frame'])]
+        frame_cases+=[(frame_items[1],{'content':[{'type':'text','text':'isolated frame success'},{'type':'image_url','role':'first_frame','image_url':{'url':frame_start}}],'aspect_ratio':'9:16'},['first_frame'])]
+        for item,extra,roles in frame_cases:
+            before=count();body={'model':item['alias'],'prompt':'isolated frame success','seconds':item['spec']['min'],'resolution':'480p',**extra}
+            status,out,_=api('/v1/videos',body);assert status==200,(item['alias'],status,out);public_clean(out)
+            assert count()==before+1
+            sent=json.loads((root/'requests.json').read_text())[-1]
+            assert sent['aspect_ratio']=='adaptive' and [x['role'] for x in sent['references']]==roles,sent
+            row=terminal(out['id']);assert row['status']=='SUCCESS'
+            assert row['quota']==round(float(item['price']['480p'])*item['spec']['min']*500000),(item['alias'],row['quota'])
+            status,out,_=api('/v1/videos/'+out['id']);assert status==200 and out.get('seconds')==item['spec']['min'],out;public_clean(out)
+        cases.append('first frame and first/last pair accepted with the adaptive ratio for every frame-capable model')
+        frame_text=[{'type':'text','text':'isolated frame success'}]
+        rejected=[(mini_item,{'first_image':frame_start}),(mini_item,{'content':frame_text+[{'type':'image_url','role':'first_frame','image_url':{'url':frame_start}}]}),
+          (frame_items[0],{'last_image':frame_end}),(frame_items[0],{'first_image':frame_start,'images':['https://media.example.invalid/ref.png']})]
+        for item,extra in rejected:
+            before=count();status,out,_=api('/v1/videos',{'model':item['alias'],'prompt':'isolated frame success','seconds':item['spec']['min'],'resolution':'480p',**extra})
+            assert status==400 and count()==before,(item['alias'],status,out);public_clean(out)
+        cases.append('mini frames, a last frame alone and frames mixed with references are rejected before submission')
         # Failed generation refunds exactly its reservation and logs no supplier data.
         body={'model':CATALOG[0]['alias'],'prompt':'failure','seconds':5,'resolution':'720p'}
         status,out,_=api('/v1/videos',body);assert status==200,out

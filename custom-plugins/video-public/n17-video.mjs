@@ -1,15 +1,15 @@
 const models = {
   'Seedance2.0-N17': { target: 'seedance2.0-A', min: 4, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p', '1080p', '4k'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'Auto'], frames: true },
-  'Seedance2.0-fast-N17': { target: 'seedance2.0-fast-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
+  'Seedance2.0-fast-N17': { target: 'seedance2.0-fast-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: true },
   'Seedance2.0-mini-N17': { target: 'seedance2.0-mini-A', min: 5, max: 15, limits: { image: 9, video: 3, audio: 3, total: 12 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
-  'Seedance2.5-N17': { target: 'seedance2.5-A', min: 4, max: 30, promptMax: 10000, limits: { image: 30, video: 10, audio: 10, total: 50 }, resolutions: ['480p', '720p', '1080p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], frames: false },
-  'Seedance2.5-flash-N17': { target: 'seedance2.5-flash-A', min: 4, max: 30, promptMax: 10000, limits: { image: 10, video: 5, audio: 5, total: 20 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: false },
+  'Seedance2.5-N17': { target: 'seedance2.5-A', min: 4, max: 30, promptMax: 10000, limits: { image: 30, video: 10, audio: 10, total: 50 }, resolutions: ['480p', '720p', '1080p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], frames: true },
+  'Seedance2.5-flash-N17': { target: 'seedance2.5-flash-A', min: 4, max: 30, promptMax: 10000, limits: { image: 10, video: 5, audio: 5, total: 20 }, resolutions: ['480p', '720p'], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], frames: true },
 };
 const secondsSchema = { type: 'number', unit: 'second', description: { en: 'Video generation unit price', zh: '视频生成单价' } };
 export const meta = {
   apiVersion: 1, key: 'n17-video', name: 'N17 视频', icon: 'text:N17',
   description: { en: 'N17 video task adapter', zh: 'N17 视频任务接口' },
-  version: '1.1.0', author: { name: 'DelveSoul' },
+  version: '1.2.0', author: { name: 'DelveSoul' },
   models: Object.keys(models), protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: { seconds: secondsSchema, resolution: { enum: ['480p', '720p'], description: { en: 'Output video resolution', zh: '输出视频分辨率' } } },
   usageProfiles: Object.entries(models).map(([name, spec]) => ({ models: [name], schema: { seconds: secondsSchema, resolution: { enum: spec.resolutions, description: { en: 'Output video resolution', zh: '输出视频分辨率' } } } })),
@@ -56,7 +56,8 @@ function normalize(req, model) {
   if (!spec.resolutions.includes(resolution)) throw new Error('The selected video resolution is not supported');
   if (req.ratio !== undefined && req.aspect_ratio !== undefined && req.ratio !== req.aspect_ratio) throw new Error('Video aspect ratio fields conflict');
   let ratio = req.aspect_ratio === undefined ? (req.ratio === undefined ? '16:9' : req.ratio) : req.aspect_ratio;
-  if (typeof ratio === 'string' && ratio.toLowerCase() === 'auto') ratio = 'Auto';
+  // Both spellings mean "follow the frame image"; the supplier's frame mode spells it "adaptive".
+  if (typeof ratio === 'string' && ['auto', 'adaptive'].includes(ratio.toLowerCase())) ratio = 'Auto';
   // Do not forward opaque passthrough structures which could change billing or drop media.
   for (const key of ['input', 'parameters', 'image', 'input_reference', 'shots', 'generate_audio', 'negative_prompt', 'seed', 'task_mode']) if (req[key] !== undefined) throw new Error('Unsupported video field: ' + key);
   const references = [];
@@ -92,12 +93,15 @@ function normalize(req, model) {
     if (r.role !== 'reference') frames.push(r);
   }
   if (frames.length) {
-    if (!spec.frames) throw new Error('Frame mode is not enabled for the selected model');
+    if (!spec.frames) throw new Error('Frame mode is not supported by the selected model; submit images as references instead');
     if (references.length !== frames.length) throw new Error('Frame mode cannot mix ordinary references');
-    if (frames.length !== 2 || !frames.some(r => r.role === 'first_frame') || !frames.some(r => r.role === 'last_frame')) throw new Error('Frame references must be provided as a first and last pair');
-    if (ratio !== 'Auto') throw new Error('Frame mode requires the Auto aspect ratio');
-  }
-  if (!spec.ratios.includes(ratio)) throw new Error('The selected aspect ratio is not supported');
+    // The supplier accepts one first frame, or one first frame plus one last frame.
+    const first = frames.filter(r => r.role === 'first_frame').length;
+    if (first !== 1 || frames.length - first > 1) throw new Error('Frame references must be a first frame or a first and last pair');
+    // Frame mode follows the frame image. The supplier rejects every fixed ratio there and only
+    // accepts an omitted or adaptive ratio, so the caller's ratio selection is replaced.
+    ratio = 'adaptive';
+  } else if (!spec.ratios.includes(ratio)) throw new Error('The selected aspect ratio is not supported');
   if (references.length > spec.limits.total) throw new Error('Total reference count exceeds the selected model limit');
   if (Object.keys(counts).some(type => counts[type] > spec.limits[type])) throw new Error('Too many references for the selected media type');
   // The published A-series contract requires every ordinary reference to be cited.
