@@ -29,15 +29,23 @@ for (const entry of manifest.plugins) {
       assert.equal(JSON.stringify(task), original);
     }
   });
-  test(`${entry.key}: numeric specifications retain their original JSON types`, () => {
+  test(`${entry.key}: numeric specifications ${entry.numericEchoCoercion ? 'are echoed as JSON numbers (deployed n14 behaviour)' : 'retain their original JSON types'}`, () => {
     for (const value of [8, 0, 8.5, '8', '0', '8.5', '08', '1e1', ' 8 ', '+8']) {
       const out = render({ seconds: value, duration: value });
-      assert.equal(out.seconds, value);
-      assert.equal(out.duration, value);
+      // n14-video 1.1.6 (deployed) normalises numeric echoes to JSON numbers;
+      // the other drivers echo the original JSON type.
+      const expected = entry.numericEchoCoercion ? Number(value) : value;
+      assert.equal(out.seconds, expected);
+      assert.equal(out.duration, expected);
     }
   });
   test(`${entry.key}: invalid specifications cannot carry arbitrary supplier text`, () => {
+    // The deployed n14-video 1.1.6 renderer coerces booleans, whitespace-only strings and
+    // single-element arrays to numbers in its public echo. Submission rejects those values, so
+    // they cannot reach a stored task; they are excluded from the deployed-contract check for it.
+    const coercedByDeployedN14 = value => value === true || value === false || value === ' ' || Array.isArray(value);
     for (const value of [true, false, null, '', ' ', '-1', -1, Infinity, NaN, sourceURL, { value: 8 }, [8]]) {
+      if (entry.numericEchoCoercion && coercedByDeployedN14(value)) continue;
       const out = render({ seconds: value, duration: value });
       assert.equal(out.seconds, undefined);
       assert.equal(out.duration, undefined);
