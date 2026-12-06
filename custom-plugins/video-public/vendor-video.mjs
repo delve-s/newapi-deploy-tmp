@@ -1,18 +1,19 @@
 // vendor-video: one task driver for many video upstreams of the same wire family.
 // Everything that differs between upstreams lives in the channel's plugin_config
 // (declared below), so a new upstream is a new channel, not a new plugin.
-const DEFAULTS = { submitPath: "/v1/videos", queryPath: "/v1/tasks/{id}", contentMode: "artifacts_signed_url", artifactsPath: "/v1/tasks/{id}/artifacts", contentPath: "/v1/videos/{id}/content", durationField: "seconds", ratioField: "ratio", unwrapData: true, taskIdPrefix: "task_", defaultSeconds: 5, defaultResolution: "720p", ratios: "16:9,9:16,1:1,4:3,3:4,21:9", signedUrlUnderBase: true };
+const DEFAULTS = { dialect: "openai_flat", submitPath: "/v1/videos", queryPath: "/v1/tasks/{id}", contentMode: "artifacts_signed_url", artifactsPath: "/v1/tasks/{id}/artifacts", contentPath: "/v1/videos/{id}/content", envelope: "data", submitEnvelope: "inherit", durationField: "seconds", ratioField: "ratio", resolutionCase: "lower", imageRole: "reference_image", taskIdPrefix: "task_", defaultSeconds: 5, defaultResolution: "720p", ratios: "16:9,9:16,1:1,4:3,3:4,21:9", signedUrlUnderBase: true };
 const MODEL_DEFAULTS = { durationMin: 4, durationMax: 15, excludedDurations: "", resolutions: "480p,720p", maxImages: 9, maxAudios: 3, maxVideos: 3, maxTotal: 12, minImages: 0, promptMaxChars: 0, audioRequires: "", ratioField: "", billingUnit: "requests" };
 const perModelField = (title, type) => ({ type: "object", title, additionalProperties: { type, title } });
 const t = (zh, en) => ({ zh, en });
 export const meta = {
   apiVersion: 1, key: "vendor-video", name: "视频渠道（通用）", icon: "text:视频",
   description: { en: "Configurable video task driver: one plugin, one config per channel", zh: "通用视频任务驱动：一个插件，每个通道一份配置" },
-  version: "0.1.0", author: { name: "DelveSoul" },
-  models: ["Seedance2.0-fast-480p-N13", "Seedance2.0-fast-720p-N13", "Seedance2.0-mini-480p-N13", "Seedance2.0-mini-720p-N13", "Seedance2.0-720p-N13", "Seedance2.5-720p-N13", "Seedance2.0-fast-轻享-N13", "Seedance2.5-长时-N13", "Seedance2.5-flash-N13", "Seedance2.5-满参-N13", "Seedance2.0-mini-标准-N13", "Seedance2.0-fast-标准-N13", "Seedance2.0-标准-N13", "Seedance2.5-标准-N13", "Seedance2.5-扩展-N13", "Seedance2.0-mini-图生-N13", "Seedance2.0-fast-图生-N13", "Seedance2.0-图生-N13"],
+  version: "0.2.0", author: { name: "DelveSoul" },
+  models: ["Seedance2.0-fast-480p-N13", "Seedance2.0-fast-720p-N13", "Seedance2.0-mini-480p-N13", "Seedance2.0-mini-720p-N13", "Seedance2.0-720p-N13", "Seedance2.5-720p-N13", "Seedance2.0-fast-轻享-N13", "Seedance2.5-长时-N13", "Seedance2.5-flash-N13", "Seedance2.5-满参-N13", "Seedance2.0-mini-标准-N13", "Seedance2.0-fast-标准-N13", "Seedance2.0-标准-N13", "Seedance2.5-标准-N13", "Seedance2.5-扩展-N13", "Seedance2.0-mini-图生-N13", "Seedance2.0-fast-图生-N13", "Seedance2.0-图生-N13", "minimax-h3"],
   fetchMode: "per_task", upstreams: ["vendor", "new_api"], protocols: ["openai_video"],
   // Static model facts for the model plaza: which usage unit each public model bills by.
   usageProfiles: [
+    { models: ["minimax-h3"], schema: { seconds: { type: "number", unit: "second", description: t("视频生成单价", "Video generation unit price") }, resolution: { enum: ["480p", "720p", "768p", "960p", "1080p"], description: t("输出视频分辨率", "Output video resolution") } } },
     { models: ["Seedance2.5-flash-N13", "Seedance2.5-满参-N13"], schema: { seconds: { type: "number", unit: "second", description: t("视频生成单价", "Video generation unit price") }, resolution: { enum: ["480p", "720p", "1080p"], description: t("输出视频分辨率", "Output video resolution") } } },
     { models: ["Seedance2.0-fast-480p-N13", "Seedance2.0-fast-720p-N13", "Seedance2.0-mini-480p-N13", "Seedance2.0-mini-720p-N13", "Seedance2.0-720p-N13", "Seedance2.5-720p-N13", "Seedance2.0-fast-轻享-N13", "Seedance2.5-长时-N13", "Seedance2.0-mini-标准-N13", "Seedance2.0-fast-标准-N13", "Seedance2.0-标准-N13", "Seedance2.5-标准-N13", "Seedance2.5-扩展-N13", "Seedance2.0-mini-图生-N13", "Seedance2.0-fast-图生-N13", "Seedance2.0-图生-N13"], schema: { requests: { type: "number", unit: "count", unitLabel: t("条", "video"), description: t("视频生成单价", "Video generation unit price") }, resolution: { enum: ["480p", "720p", "1080p"], description: t("输出视频分辨率", "Output video resolution") } } }
   ],
@@ -25,7 +26,11 @@ export const meta = {
     signedUrlUnderBase: { type: "boolean", title: t("签名地址必须位于本通道地址下", "Signed URL must stay under this channel's base URL"), default: DEFAULTS.signedUrlUnderBase, visibleWhen: { contentMode: "artifacts_signed_url" } },
     durationField: { type: "string", title: t("时长字段名", "Duration field"), enum: ["seconds", "duration"], default: DEFAULTS.durationField },
     ratioField: { type: "string", title: t("画幅字段名（默认，可按模型覆盖）", "Aspect ratio field (default; per-model override below)"), enum: ["ratio", "aspect_ratio"], default: DEFAULTS.ratioField },
-    unwrapData: { type: "boolean", title: t("响应有 data 信封需要解包", "Unwrap a data envelope in responses"), default: DEFAULTS.unwrapData },
+    dialect: { type: "string", title: t("协议预设", "Wire dialect"), enum: ["openai_flat", "minimax_h3_v2"], enumTitles: [t("OpenAI 风格：prompt/时长/分辨率/素材数组平铺", "OpenAI style: flat prompt/duration/resolution/reference arrays"), t("MiniMax H3 官方 v2：content 数组 + task 信封", "MiniMax H3 official v2: content array + task envelope")], default: DEFAULTS.dialect },
+    envelope: { type: "string", title: t("查询响应的信封", "Query response envelope"), enum: ["data", "task", "none"], enumTitles: [t("data 对象", "data object"), t("task 对象", "task object"), t("无信封", "none")], default: DEFAULTS.envelope },
+    submitEnvelope: { type: "string", title: t("提交响应的信封（inherit=同查询）", "Submit response envelope (inherit = same as query)"), enum: ["inherit", "data", "task", "none"], default: DEFAULTS.submitEnvelope },
+    resolutionCase: { type: "string", title: t("发给上游的分辨率大小写", "Resolution letter case sent upstream"), enum: ["lower", "upper"], enumTitles: [t("小写 768p", "lowercase 768p"), t("大写 768P", "uppercase 768P")], default: DEFAULTS.resolutionCase },
+    imageRole: { type: "string", title: t("参考图角色字段值", "Reference image role value"), default: DEFAULTS.imageRole, visibleWhen: { dialect: "minimax_h3_v2" } },
     taskIdPrefix: { type: "string", title: t("上游任务号前缀（空=不检查）", "Upstream task id prefix (empty = no check)"), default: DEFAULTS.taskIdPrefix },
     defaultSeconds: { type: "integer", title: t("默认时长（秒）", "Default duration (seconds)"), default: DEFAULTS.defaultSeconds, minimum: 1 },
     defaultResolution: { type: "string", title: t("默认分辨率", "Default resolution"), default: DEFAULTS.defaultResolution },
@@ -49,7 +54,25 @@ export const meta = {
 function text(v) { return String(v === undefined || v === null ? "" : v).trim(); }
 function base(ctx) { return text(ctx.baseUrl).replace(/\/+$/, "").replace(/\/v1$/, ""); }
 function auth(ctx) { return { Authorization: "Bearer " + ctx.apiKey, "User-Agent": "Mozilla/5.0" }; }
-function unwrap(body) { return body && body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : body || {}; }
+function envelopeFor(c, submit) { return submit && c.submitEnvelope && c.submitEnvelope !== "inherit" ? c.submitEnvelope : c.envelope; }
+function unwrap(body, mode) {
+  body = body && typeof body === "object" ? body : {};
+  if (mode === "task" && body.task && typeof body.task === "object" && !Array.isArray(body.task)) return body.task;
+  if (mode === "none") return body;
+  return body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : body;
+}
+function findStoredUrl(d) {
+  const cands = [];
+  const push = function (v) { if (typeof v === "string") cands.push(v); };
+  const obj = function (v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+  const first = function (v) { return Array.isArray(v) && v[0] && typeof v[0] === "object" ? v[0] : {}; };
+  push(d.content_url); push(d.video_url); push(d.url); push(d.download_url);
+  const c = obj(d.content); push(c.video_url); push(c.url); push(c.download_url);
+  for (const key of ["results", "outputs"]) { const e = first(d[key]); push(e.url); push(e.download_url); push(e.video_url); }
+  for (const key of ["task", "data"]) { const inner = obj(d[key]); push(inner.content_url); push(inner.video_url); push(inner.url); const ic = obj(inner.content); push(ic.url); push(ic.video_url); }
+  const sc = obj(d.sparkcine); const so = first(sc.outputs); push(so.download_url); push(so.url);
+  return cands.map(text).find(function (u) { return /^https:\/\/[^\s]+$/i.test(u); }) || "";
+}
 function cfg(ctx) { return Object.assign({}, DEFAULTS, ctx.config && typeof ctx.config === "object" ? ctx.config : {}); }
 function list(v) { return text(v).split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean); }
 function intMap(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
@@ -83,14 +106,12 @@ function normalize(ctx, req) {
   const requested = req.resolution === undefined ? c.defaultResolution : text(req.resolution).toLowerCase();
   const resolution = requested === "2160p" ? "4k" : requested;
   if (!spec.resolutions.includes(resolution)) throw new Error("resolution is not supported by the selected model");
+  const upstreamResolution = c.resolutionCase === "upper" ? resolution.toUpperCase() : resolution;
   if (req.ratio !== undefined && req.aspect_ratio !== undefined && req.ratio !== req.aspect_ratio) throw new Error("ratio and aspect_ratio conflict");
   const ratio = req.ratio === undefined ? (req.aspect_ratio === undefined ? "16:9" : req.aspect_ratio) : req.ratio;
   if (!ratios.includes(ratio)) throw new Error("unsupported ratio");
   if (req.content || req.image || req.input_reference) throw new Error("use HTTPS URL arrays: images, videos, audios");
-  const out = { model, prompt: req.prompt };
-  out[c.durationField] = seconds;
-  out.resolution = resolution;
-  out[spec.ratioField] = ratio;
+  const refs = {};
   let total = 0; const seen = new Set();
   const limits = { images: spec.maxImages, audios: spec.maxAudios, videos: spec.maxVideos };
   for (const key of ["images", "audios", "videos"]) {
@@ -103,17 +124,33 @@ function normalize(ctx, req) {
       seen.add(url);
     }
     total += value.length;
-    if (value.length) out[key] = value.slice();
+    if (value.length) refs[key] = value.slice();
   }
   if (total > spec.maxTotal) throw new Error("total reference count exceeds the selected model limit");
-  if ((out.images || []).length < spec.minImages) throw new Error("at least one reference image is required");
-  if ((out.audios || []).length && spec.audioRequires) {
-    const hasImage = (out.images || []).length > 0, hasVideo = (out.videos || []).length > 0;
+  if ((refs.images || []).length < spec.minImages) throw new Error("at least one reference image is required");
+  if ((refs.audios || []).length && spec.audioRequires) {
+    const hasImage = (refs.images || []).length > 0, hasVideo = (refs.videos || []).length > 0;
     if (!hasImage && (spec.audioRequires === "image" || !hasVideo)) throw new Error("audio references require " + (spec.audioRequires === "image" ? "a reference image" : "a reference image or video"));
   }
-  return { body: out, seconds, resolution, billingUnit: spec.billingUnit, config: c };
+  let body;
+  if (c.dialect === "minimax_h3_v2") {
+    const content = [{ type: "text", text: req.prompt }];
+    for (const url of refs.images || []) content.push({ type: "image_url", image_url: { url }, role: c.imageRole });
+    for (const url of refs.videos || []) content.push({ type: "video_url", video_url: { url }, role: "reference_video" });
+    for (const url of refs.audios || []) content.push({ type: "audio_url", audio_url: { url } });
+    body = { model, content, resolution: upstreamResolution };
+    body[c.durationField] = seconds;
+    body[spec.ratioField] = ratio;
+  } else {
+    body = { model, prompt: req.prompt };
+    body[c.durationField] = seconds;
+    body.resolution = upstreamResolution;
+    body[spec.ratioField] = ratio;
+    for (const key of ["images", "audios", "videos"]) if (refs[key]) body[key] = refs[key];
+  }
+  return { body, seconds, resolution, billingUnit: spec.billingUnit, config: c };
 }
-const STATUS = { queued: ["not_start", "not_started", "submitted", "queued", "pending", "preparing", "created", "waiting"], running: ["in_progress", "running", "processing", "generating"], success: ["success", "succeeded", "completed", "complete", "done", "finished"], failure: ["failure", "failed", "fail", "error", "cancelled", "canceled", "expired", "timeout", "timed_out"] };
+const STATUS = { queued: ["not_start", "not_started", "submitted", "queued", "queueing", "pending", "preparing", "prepared", "created", "waiting"], running: ["in_progress", "running", "processing", "generating"], success: ["success", "succeeded", "completed", "complete", "done", "finished"], failure: ["failure", "failed", "fail", "error", "cancelled", "canceled", "cancel", "expired", "timeout", "timed_out"] };
 function statusOf(raw) {
   const s = text(raw).toLowerCase();
   for (const k of Object.keys(STATUS)) if (STATUS[k].includes(s)) return k === "running" ? "IN_PROGRESS" : k === "queued" ? "QUEUED" : k === "success" ? "SUCCESS" : "FAILURE";
@@ -126,9 +163,9 @@ export function buildSubmitRequest(ctx) {
   return { url: base(ctx) + c.submitPath, method: "POST", headers: Object.assign(auth(ctx), { "Content-Type": "application/json" }), body };
 }
 export function parseSubmitResponse(ctx, resp) {
-  const b = cfg(ctx).unwrapData ? unwrap(resp.body) : (resp.body || {});
+  const c = cfg(ctx), b = unwrap(resp.body, envelopeFor(c, true));
   const id = b.id || b.task_id || b.request_id;
-  const prefix = cfg(ctx).taskIdPrefix;
+  const prefix = c.taskIdPrefix;
   if (typeof id !== "string" || !text(id) || (prefix && !id.startsWith(prefix))) throw new Error("upstream task ID missing; check task history before resubmitting");
   return { taskId: id, taskData: b };
 }
@@ -139,7 +176,7 @@ export function extractUsage(ctx) {
 }
 export function buildQueryRequest(ctx) { return { url: base(ctx) + pathWith(cfg(ctx).queryPath, ctx.taskId), method: "GET", headers: auth(ctx) }; }
 export function parseTaskResult(ctx, body) {
-  const b = cfg(ctx).unwrapData ? unwrap(body) : (body || {});
+  const b = unwrap(body, envelopeFor(cfg(ctx), false));
   if (b.task_id && b.task_id !== ctx.taskId) throw new Error("upstream task ID mismatch");
   const out = { status: statusOf(b.status) };
   if (b.progress) out.progress = text(b.progress);
@@ -152,14 +189,13 @@ export function buildContentRequest(ctx) {
   const c = cfg(ctx), method = (ctx.clientRequest || {}).method || "GET";
   if (c.contentMode === "canonical_endpoint") return { url: base(ctx) + pathWith(c.contentPath, ctx.upstreamTaskId), method, headers: auth(ctx) };
   if (c.contentMode === "stored_credentialless") {
-    const d = ctx.data && typeof ctx.data === "object" && !Array.isArray(ctx.data) ? ctx.data : {};
-    const stored = [d.content_url, d.content && typeof d.content === "object" && d.content.video_url].map(text).find(function (u) { return /^https?:\/\/[^\s]+$/i.test(u); });
+    const stored = findStoredUrl(ctx.data);
     if (stored) return { url: stored, method, credentialless: true };
     return { url: base(ctx) + pathWith(c.contentPath, ctx.upstreamTaskId), method, headers: auth(ctx) };
   }
   const response = utils.fetch({ url: base(ctx) + pathWith(c.artifactsPath, ctx.upstreamTaskId), method: "GET", headers: auth(ctx) });
   if (response.status !== 200) throw new Error("upstream artifact list unavailable");
-  const b = c.unwrapData ? unwrap(response.body) : (response.body || {});
+  const b = unwrap(response.body, envelopeFor(c, false));
   if (b.task_id && b.task_id !== ctx.upstreamTaskId) throw new Error("artifact task ID mismatch");
   const video = (b.artifacts || []).find(function (a) { return a.type === "video"; });
   let url = text(video && video.content_url || b.legacy_content_url);
@@ -180,8 +216,9 @@ export const protocols = { openai_video: {
         req[k] = ["images", "videos", "audios"].includes(k) ? JSON.parse(values[0]) : values[0];
       }
     } else throw new Error("JSON or scalar multipart body required");
-    const model = text(ctx.model || (req || {}).model), out = normalize(ctx, req).body;
-    return { kind: "submit", model, action: (out.images || []).length || (out.videos || []).length ? "image_to_video" : "text_to_video", requestBody: out };
+    const model = text(ctx.model || (req || {}).model), n = normalize(ctx, req);
+    const refs = n.body.content ? n.body.content.filter(function (p) { return p.type === "image_url" || p.type === "video_url"; }).length : ((n.body.images || []).length + (n.body.videos || []).length);
+    return { kind: "submit", model, action: refs ? "image_to_video" : "text_to_video", requestBody: n.body };
   },
   render(ctx, task) {
     const statuses = { NOT_START: "queued", SUBMITTED: "queued", QUEUED: "queued", IN_PROGRESS: "in_progress", SUCCESS: "completed", FAILURE: "failed" };

@@ -99,3 +99,79 @@ test('meta: neutral identity, channelConfig schema, model list covers the N13 pu
   for (const m of [FAST, LONG]) assert.ok(vendor.meta.models.includes(m));
   assert.equal(vendor.meta.channelConfig.properties.contentMode.enum.length, 3);
 });
+// ---- MiniMax H3 official v2 dialect (channel config for the new upstream) ----
+const H3_CONFIG = {
+  dialect: 'minimax_h3_v2', submitPath: '/v2/video_generation', queryPath: '/v2/query/video_generation/{id}', envelope: 'task', submitEnvelope: 'none',
+  durationField: 'duration', ratioField: 'ratio', resolutionCase: 'upper', contentMode: 'stored_credentialless', taskIdPrefix: '', defaultSeconds: 6, defaultResolution: '768p',
+  ratios: '16:9,9:16,4:3,3:4,1:1,21:9',
+  durationMin: { 'minimax-h3': 4 }, durationMax: { 'minimax-h3': 30 }, resolutions: { 'minimax-h3': '480p,720p,768p,960p,1080p' },
+  maxImages: { 'minimax-h3': 9 }, maxVideos: { 'minimax-h3': 3 }, maxAudios: { 'minimax-h3': 3 }, maxTotal: { 'minimax-h3': 15 }, billingUnit: { 'minimax-h3': 'seconds' }
+};
+const ctxH3 = (body, extra = {}) => ({ baseUrl: BASE, apiKey: KEY, model: 'minimax-h3', upstreamModel: 'h3-video-prism', requestBody: body, taskId: 'abc123', upstreamTaskId: 'abc123', clientRequest: { method: 'GET' }, config: H3_CONFIG, ...extra });
+
+test('h3 dialect: submit body is the official v2 content array with cased resolution, and usage keeps the canonical case', () => {
+  const r = vendor.buildSubmitRequest(ctxH3({ prompt: 'a rainy night', seconds: 6, images: ['https://media.example/ref.png'], audios: ['https://media.example/a.mp3'] }));
+  assert.equal(r.url, BASE + '/v2/video_generation');
+  assert.equal(r.method, 'POST');
+  assert.deepEqual(r.body, { model: 'h3-video-prism', content: [
+    { type: 'text', text: 'a rainy night' },
+    { type: 'image_url', image_url: { url: 'https://media.example/ref.png' }, role: 'reference_image' },
+    { type: 'audio_url', audio_url: { url: 'https://media.example/a.mp3' } },
+  ], resolution: '768P', duration: 6, ratio: '16:9' });
+  assert.equal(r.headers.Authorization, 'Bearer ' + KEY);
+  const v = vendor.buildSubmitRequest(ctxH3({ prompt: 'x', seconds: 10, resolution: '1080p', aspect_ratio: '9:16', videos: ['https://media.example/v.mp4'] })).body;
+  assert.equal(v.resolution, '1080P'); assert.equal(v.ratio, '9:16');
+  assert.deepEqual(v.content[1], { type: 'video_url', video_url: { url: 'https://media.example/v.mp4' }, role: 'reference_video' });
+  assert.deepEqual(vendor.extractUsage(ctxH3({ prompt: 'x', seconds: 10, resolution: '1080p' })), { seconds: 10, resolution: '1080p' });
+  assert.equal(vendor.extractUsage(ctxH3({ prompt: 'x', seconds: 6 })).requests, undefined);
+});
+
+test('h3 dialect: raw submit response, task envelope on query, official status words, content url from the task object', () => {
+  assert.deepEqual(vendor.parseSubmitResponse(ctxH3({}), { body: { task_id: 'abc123' } }), { taskId: 'abc123', taskData: { task_id: 'abc123' } });
+  assert.throws(() => vendor.parseSubmitResponse(ctxH3({}), { body: { id: 42 } }));
+  assert.equal(vendor.buildQueryRequest(ctxH3({})).url, BASE + '/v2/query/video_generation/abc123');
+  for (const [up, ours] of [['prepared', 'QUEUED'], ['queueing', 'QUEUED'], ['processing', 'IN_PROGRESS'], ['succeeded', 'SUCCESS'], ['failed', 'FAILURE'], ['cancel', 'FAILURE'], ['weird', 'UNKNOWN']]) {
+    assert.equal(vendor.parseTaskResult(ctxH3({}), { task: { id: 'abc123', status: up, content: { url: 'https://storage.example/v.mp4?sig=1' } } }).status, ours, up);
+  }
+  assert.equal(vendor.parseTaskResult(ctxH3({}), { task: { id: 'abc123', status: 'failed', error: { message: 'bad input' } } }).reason, 'bad input');
+  const c = vendor.buildContentRequest(ctxH3({}, { artifactKey: 'video', data: { task: { id: 'abc123', status: 'succeeded', content: { url: 'https://storage.example/v.mp4?sig=1' } } } }));
+  assert.deepEqual(c, { url: 'https://storage.example/v.mp4?sig=1', method: 'GET', credentialless: true });
+  const c2 = vendor.buildContentRequest(ctxH3({}, { artifactKey: 'video', data: { status: 'completed', sparkcine: { outputs: [{ download_url: 'https://storage.example/2.mp4?sig=2' }] } } }));
+  assert.deepEqual(c2, { url: 'https://storage.example/2.mp4?sig=2', method: 'GET', credentialless: true });
+  const c3 = vendor.buildContentRequest(ctxH3({}, { artifactKey: 'video', data: { status: 'completed', results: [{ url: 'https://storage.example/3.mp4' }] } }));
+  assert.equal(c3.url, 'https://storage.example/3.mp4');
+});
+
+test('h3 dialect: limits and neutral errors (no upstream detail)', () => {
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', seconds: 3 })), /duration/);
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', seconds: 31 })), /duration/);
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', resolution: '4k' })), /resolution/);
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', ratio: '7:3' })), /ratio/);
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', images: IMG(10) })), /images/);
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', images: ['http://media.example/a.png'] })), /images/);
+  assert.equal(vendor.buildSubmitRequest(ctxH3({ prompt: 'x', seconds: 30 })).body.duration, 30);
+  const secrets = [BASE, '/v2/', 'video_generation', 'query', 'h3-video-prism', KEY, 'abc123'];
+  for (const body of [{ prompt: 'x', seconds: 3 }, { prompt: 'x', resolution: '4k' }, { prompt: 'x', images: IMG(10) }, { prompt: 'x', seconds: 31 }]) {
+    let msg = ''; try { vendor.buildSubmitRequest(ctxH3(body)); } catch (e) { msg = String(e.message); }
+    assert.ok(msg, 'expected rejection'); for (const s of secrets) assert.ok(!msg.includes(s), 'leaks "' + s + '": ' + msg);
+  }
+  const out = vendor.protocols.openai_video.render({}, { task_id: 'task_public', status: 'SUCCESS', data: { task: { content: { url: 'https://storage.example/v.mp4?sig=1' } }, sparkcine: { outputs: [{ download_url: 'https://storage.example/v.mp4?sig=1' }] } } });
+  assert.ok(!JSON.stringify(out).includes('storage.example'));
+});
+
+test('h3 dialect: parity of the default flat dialect is untouched (n13 pilot config has no dialect key)', () => {
+  assert.equal('dialect' in N13_CONFIG, false);
+  same(n13.buildSubmitRequest(ctx13(LONG, { prompt: 'x', seconds: 30, videos: VID(1) })), vendor.buildSubmitRequest(ctxV(LONG, { prompt: 'x', seconds: 30, videos: VID(1) })));
+  same(n13.parseTaskResult(ctx13(FAST, {}), { data: { task_id: 'task_upstream_1', status: 'IN_PROGRESS' } }), vendor.parseTaskResult(ctxV(FAST, {}), { data: { task_id: 'task_upstream_1', status: 'IN_PROGRESS' } }));
+});
+
+test('meta: minimax-h3 declared with a seconds usage profile', () => {
+  assert.ok(vendor.meta.models.includes('minimax-h3'));
+  const profile = vendor.meta.usageProfiles.find(p => p.models.includes('minimax-h3'));
+  assert.ok(profile && profile.schema.seconds && profile.schema.resolution.enum.includes('768p'));
+  assert.equal(vendor.meta.usageProfiles.filter(p => p.models.includes('minimax-h3')).length, 1);
+  const dec = vendor.protocols.openai_video.decodeRequest({ body: { kind: 'json', value: { model: 'minimax-h3', prompt: 'x', seconds: 6, images: ['https://media.example/i.png'] } }, model: 'minimax-h3', upstreamModel: 'h3-video-prism', config: H3_CONFIG });
+  assert.equal(dec.action, 'image_to_video'); assert.equal(dec.requestBody.content[1].type, 'image_url');
+  assert.ok(vendor.meta.channelConfig.properties.dialect.enum.includes('minimax_h3_v2'));
+  assert.ok(!JSON.stringify(vendor.meta).includes(BASE));
+});
