@@ -7272,6 +7272,8 @@
     "Upstream connection": "Kết nối thượng nguồn",
     "Upstream did not return reset credit details.": "Upstream không trả về chi tiết lượt đặt lại.",
     "Upstream JSON response": "Phản hồi JSON thượng nguồn",
+    "Upstream result URL": "URL kết quả upstream",
+    "Copy upstream result URL": "Sao chép URL kết quả upstream",
     "Upstream Model": "Mô hình gửi đến nhà cung cấp",
     "Upstream Model Detection Settings": "Cài đặt phát hiện mô hình nguồn",
     "Upstream model detection task started. Track progress in System Info, then refresh to review staged updates.": "Đã bắt đầu tác vụ phát hiện mô hình thượng nguồn. Theo dõi tiến trình trong Thông tin hệ thống, sau đó làm mới để xem các cập nhật đang chờ.",
