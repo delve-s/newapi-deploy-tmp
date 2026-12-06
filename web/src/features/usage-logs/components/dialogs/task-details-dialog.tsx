@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
+import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -34,7 +35,10 @@ import { cn } from '@/lib/utils'
 
 import { updateTaskMetricStatus } from '../../api'
 import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
-import { resolveTaskDetailAccess } from '../../lib/task-details'
+import {
+  resolveTaskDetailAccess,
+  resolveTaskUpstreamResultUrl,
+} from '../../lib/task-details'
 import type { TaskLog } from '../../types'
 import { PluginAuthorLink } from '../plugin-author-link'
 import { VideoRequestRecord } from '../video-request-record'
@@ -184,6 +188,9 @@ interface TaskDetailsDialogProps {
 export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
   const { t } = useTranslation()
   const access = resolveTaskDetailAccess(props.log, props.isAdmin, props.isRoot)
+  const upstreamResultUrl = props.isAdmin
+    ? resolveTaskUpstreamResultUrl(props.log)
+    : ''
   const plugin = access.plugin
   const runtime = access.runtime
   const properties = props.log.properties
@@ -322,6 +329,27 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
                   />
                 ) : null}
               </>
+            ) : null}
+            {upstreamResultUrl ? (
+              <DetailRow
+                label={t('Upstream result URL')}
+                value={
+                  <span className='flex min-w-0 items-start gap-1'>
+                    <span className='min-w-0 flex-1' title={upstreamResultUrl}>
+                      {upstreamResultUrl.length > 120
+                        ? `${upstreamResultUrl.slice(0, 120)}…`
+                        : upstreamResultUrl}
+                    </span>
+                    <CopyButton
+                      value={upstreamResultUrl}
+                      className='size-6'
+                      iconClassName='size-3.5'
+                      tooltip={t('Copy upstream result URL')}
+                    />
+                  </span>
+                }
+                mono
+              />
             ) : null}
           </DetailSection>
         ) : null}

@@ -19,7 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
 
-import { resolveTaskDetailAccess } from '../lib/task-details'
+import {
+  resolveTaskDetailAccess,
+  resolveTaskUpstreamResultUrl,
+} from '../lib/task-details'
 import type { TaskLog } from '../types'
 
 const task: TaskLog = {
@@ -74,5 +77,49 @@ describe('task detail access', () => {
       upstreamTaskId: 'upstream-private',
       nodeName: 'node-a',
     })
+  })
+})
+
+describe('task upstream result url', () => {
+  test('prefers the supplier link kept for administrators', () => {
+    assert.equal(
+      resolveTaskUpstreamResultUrl({
+        ...task,
+        data: {
+          upstream_url: 'https://media.example/official.mp4?sig=1',
+          video_url: 'https://media.example/gateway.mp4',
+        },
+      }),
+      'https://media.example/official.mp4?sig=1'
+    )
+  })
+
+  test('falls back through common result fields and parses string snapshots', () => {
+    assert.equal(
+      resolveTaskUpstreamResultUrl({
+        ...task,
+        data: '{"result_url":"https://media.example/result.mp4"}',
+      }),
+      'https://media.example/result.mp4'
+    )
+    assert.equal(
+      resolveTaskUpstreamResultUrl({
+        ...task,
+        data: { metadata: { url: 'https://media.example/cdn.mp4' } },
+      }),
+      'https://media.example/cdn.mp4'
+    )
+  })
+
+  test('ignores missing or non-http values', () => {
+    for (const data of [
+      undefined,
+      'not json',
+      { upstream_url: 'javascript:alert(1)' },
+      { video_url: 42 },
+      ['https://media.example/x.mp4'],
+    ]) {
+      assert.equal(resolveTaskUpstreamResultUrl({ ...task, data }), '')
+    }
   })
 })

@@ -7272,6 +7272,8 @@
     "Upstream connection": "上游連線",
     "Upstream did not return reset credit details.": "上游未返回重置次數詳情。",
     "Upstream JSON response": "上游 JSON 回應",
+    "Upstream result URL": "上游結果連結",
+    "Copy upstream result URL": "複製上游結果連結",
     "Upstream Model": "上游請求模型",
     "Upstream Model Detection Settings": "偵測上游模型設定",
     "Upstream model detection task started. Track progress in System Info, then refresh to review staged updates.": "上游模型檢測任務已開始。可在「系統資訊」中查看進度，完成後重新整理以查看待處理的更新。",

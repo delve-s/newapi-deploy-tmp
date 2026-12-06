@@ -7272,6 +7272,8 @@
     "Upstream connection": "Соединение с вышестоящим сервером",
     "Upstream did not return reset credit details.": "Вышестоящий сервис не вернул сведения о сбросах лимита.",
     "Upstream JSON response": "JSON-ответ поставщика",
+    "Upstream result URL": "Ссылка на результат выше по цепочке",
+    "Copy upstream result URL": "Скопировать ссылку на результат",
     "Upstream Model": "Модель запроса провайдеру",
     "Upstream Model Detection Settings": "Настройки обнаружения моделей провайдера",
     "Upstream model detection task started. Track progress in System Info, then refresh to review staged updates.": "Задача обнаружения моделей вышестоящего источника запущена. Следите за ходом в разделе «Информация о системе», затем обновите, чтобы просмотреть подготовленные изменения.",

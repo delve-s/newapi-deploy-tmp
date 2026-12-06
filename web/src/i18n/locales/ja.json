@@ -7272,6 +7272,8 @@
     "Upstream connection": "上流接続",
     "Upstream did not return reset credit details.": "上流からリセット回数の詳細が返されませんでした。",
     "Upstream JSON response": "上流 JSON レスポンス",
+    "Upstream result URL": "上流の結果URL",
+    "Copy upstream result URL": "上流の結果URLをコピー",
     "Upstream Model": "上流へのリクエストモデル",
     "Upstream Model Detection Settings": "アップストリームモデル検出設定",
     "Upstream model detection task started. Track progress in System Info, then refresh to review staged updates.": "上流モデル検出タスクを開始しました。システム情報で進捗を確認し、完了後に更新してステージングされた変更をご確認ください。",

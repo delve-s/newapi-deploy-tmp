@@ -7272,6 +7272,8 @@
     "Upstream connection": "Upstream connection",
     "Upstream did not return reset credit details.": "Upstream did not return reset credit details.",
     "Upstream JSON response": "Upstream JSON response",
+    "Upstream result URL": "Upstream result URL",
+    "Copy upstream result URL": "Copy upstream result URL",
     "Upstream Model": "Upstream Model",
     "Upstream Model Detection Settings": "Upstream Model Detection Settings",
     "Upstream model detection task started. Track progress in System Info, then refresh to review staged updates.": "Upstream model detection task started. Track progress in System Info, then refresh to review staged updates.",
