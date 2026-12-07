@@ -8,7 +8,7 @@ const t = (zh, en) => ({ zh, en });
 export const meta = {
   apiVersion: 1, key: "vendor-video", name: "视频渠道（通用）", icon: "text:视频",
   description: { en: "Configurable video task driver: one plugin, one config per channel", zh: "通用视频任务驱动：一个插件，每个通道一份配置" },
-  version: "0.2.1", author: { name: "DelveSoul" },
+  version: "0.2.3", author: { name: "DelveSoul" },
   models: ["Seedance2.0-fast-480p-N13", "Seedance2.0-fast-720p-N13", "Seedance2.0-mini-480p-N13", "Seedance2.0-mini-720p-N13", "Seedance2.0-720p-N13", "Seedance2.5-720p-N13", "Seedance2.0-fast-轻享-N13", "Seedance2.5-长时-N13", "Seedance2.5-flash-N13", "Seedance2.5-满参-N13", "Seedance2.0-mini-标准-N13", "Seedance2.0-fast-标准-N13", "Seedance2.0-标准-N13", "Seedance2.5-标准-N13", "Seedance2.5-扩展-N13", "Seedance2.0-mini-图生-N13", "Seedance2.0-fast-图生-N13", "Seedance2.0-图生-N13", "minimax-h3"],
   fetchMode: "per_task", upstreams: ["vendor", "new_api"], protocols: ["openai_video"],
   // Static model facts for the model plaza: which usage unit each public model bills by.
@@ -77,8 +77,8 @@ function cfg(ctx) { return Object.assign({}, DEFAULTS, ctx.config && typeof ctx.
 function list(v) { return text(v).split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean); }
 function intMap(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 function strMap(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
-function specFor(ctx) {
-  const c = cfg(ctx), names = [ctx.model, ctx.upstreamModel].filter(Boolean);
+function specFor(ctx, requestModel) {
+  const c = cfg(ctx), names = [ctx.model, ctx.upstreamModel, requestModel].filter(Boolean);
   const pick = function (m, fallback) { for (const n of names) { const v = m[n]; if (v !== undefined && v !== null && v !== "") return v; } return fallback; };
   const pickInt = function (m, fallback) { const v = pick(m, fallback); const n = Number(v); return Number.isFinite(n) ? n : fallback; };
   const s = {
@@ -93,8 +93,11 @@ function specFor(ctx) {
   return { config: c, spec: s, ratios: list(c.ratios) };
 }
 function normalize(ctx, req) {
-  const { config: c, spec, ratios } = specFor(ctx);
-  const model = text(ctx.upstreamModel) || text(ctx.model);
+  // The route decode runs before a channel exists: only the request body
+  // names the model there, so it is the last fallback for spec lookups.
+  const requestModel = text((req || {}).model);
+  const { config: c, spec, ratios } = specFor(ctx, requestModel);
+  const model = text(ctx.upstreamModel) || text(ctx.model) || requestModel;
   if (!model) throw new Error("model is required");
   if (!req || typeof req !== "object" || Array.isArray(req)) throw new Error("request must be an object");
   if (typeof req.prompt !== "string" || !req.prompt.trim() || (spec.promptMax > 0 && req.prompt.length > spec.promptMax)) throw new Error("prompt must be nonempty and within the selected model character limit");
@@ -102,14 +105,19 @@ function normalize(ctx, req) {
   if (req.seconds !== undefined && req.duration !== undefined && Number(req.seconds) !== Number(req.duration)) throw new Error("seconds and duration conflict");
   const raw = req.seconds === undefined ? (req.duration === undefined ? c.defaultSeconds : req.duration) : req.seconds;
   const seconds = Number(raw);
-  if (!["string", "number"].includes(typeof raw) || !Number.isInteger(seconds) || seconds < spec.durationMin || seconds > spec.durationMax || spec.excluded.includes(seconds)) throw new Error("duration is not supported by the selected model");
+  // The route decode runs before a channel is chosen, so it has no channel
+  // config: there only the shape is checked; the per-model limits apply at
+  // submit time, when the executing channel is known.
+  const strict = ctx.config && typeof ctx.config === "object" && Object.keys(ctx.config).length > 0;
+  if (!["string", "number"].includes(typeof raw) || !Number.isInteger(seconds) || seconds < 1) throw new Error("duration must be an explicit positive integer in seconds");
+  if (strict && (seconds < spec.durationMin || seconds > spec.durationMax || spec.excluded.includes(seconds))) throw new Error("duration is not supported by the selected model");
   const requested = req.resolution === undefined ? c.defaultResolution : text(req.resolution).toLowerCase();
   const resolution = requested === "2160p" ? "4k" : requested;
-  if (!spec.resolutions.includes(resolution)) throw new Error("resolution is not supported by the selected model");
+  if (strict && !spec.resolutions.includes(resolution)) throw new Error("resolution is not supported by the selected model");
   const upstreamResolution = c.resolutionCase === "upper" ? resolution.toUpperCase() : resolution;
   if (req.ratio !== undefined && req.aspect_ratio !== undefined && req.ratio !== req.aspect_ratio) throw new Error("ratio and aspect_ratio conflict");
   const ratio = req.ratio === undefined ? (req.aspect_ratio === undefined ? "16:9" : req.aspect_ratio) : req.ratio;
-  if (!ratios.includes(ratio)) throw new Error("unsupported ratio");
+  if (strict && !ratios.includes(ratio)) throw new Error("unsupported ratio");
   if (req.content || req.image || req.input_reference) throw new Error("use HTTPS URL arrays: images, videos, audios");
   const refs = {};
   let total = 0; const seen = new Set();
