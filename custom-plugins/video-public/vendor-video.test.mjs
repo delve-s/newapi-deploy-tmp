@@ -175,3 +175,15 @@ test('meta: minimax-h3 declared with a seconds usage profile', () => {
   assert.ok(vendor.meta.channelConfig.properties.dialect.enum.includes('minimax_h3_v2'));
   assert.ok(!JSON.stringify(vendor.meta).includes(BASE));
 });
+test('upstream rejections become neutral messages: no body, request id, host or field path reaches the client', () => {
+  const body = { type: 'error', error: { type: 'bad_request_error', message: 'Invalid value for content (too_small). (validation_failed)', details: { issues: [{ path: 'content', code: 'too_small' }] } }, request_id: '63d00779-9248-4cc6-9be4-bf23faa5451d' };
+  for (const [status, expected] of [[422, /rejected/], [400, /rejected/], [429, /busy/], [500, /unavailable/], [503, /unavailable/]]) {
+    for (const mk of [ctxH3, ctxV.bind(null, FAST)]) {
+      let msg = ''; try { vendor.parseSubmitResponse(mk({}), { status, body }); } catch (e) { msg = String(e.message); }
+      assert.match(msg, expected);
+      for (const s of ['hi.hi.run', 'request_id', '63d00779', 'too_small', 'content', 'validation_failed', 'Invalid value']) assert.ok(!msg.includes(s), 'leaks "' + s + '": ' + msg);
+    }
+  }
+  // 2xx keeps parsing the body as before
+  assert.deepEqual(vendor.parseSubmitResponse(ctxH3({}), { status: 200, body: { task_id: 'abc123' } }), { taskId: 'abc123', taskData: { task_id: 'abc123' } });
+});

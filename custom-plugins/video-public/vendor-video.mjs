@@ -8,7 +8,7 @@ const t = (zh, en) => ({ zh, en });
 export const meta = {
   apiVersion: 1, key: "vendor-video", name: "视频渠道（通用）", icon: "text:视频",
   description: { en: "Configurable video task driver: one plugin, one config per channel", zh: "通用视频任务驱动：一个插件，每个通道一份配置" },
-  version: "0.2.0", author: { name: "DelveSoul" },
+  version: "0.2.1", author: { name: "DelveSoul" },
   models: ["Seedance2.0-fast-480p-N13", "Seedance2.0-fast-720p-N13", "Seedance2.0-mini-480p-N13", "Seedance2.0-mini-720p-N13", "Seedance2.0-720p-N13", "Seedance2.5-720p-N13", "Seedance2.0-fast-轻享-N13", "Seedance2.5-长时-N13", "Seedance2.5-flash-N13", "Seedance2.5-满参-N13", "Seedance2.0-mini-标准-N13", "Seedance2.0-fast-标准-N13", "Seedance2.0-标准-N13", "Seedance2.5-标准-N13", "Seedance2.5-扩展-N13", "Seedance2.0-mini-图生-N13", "Seedance2.0-fast-图生-N13", "Seedance2.0-图生-N13", "minimax-h3"],
   fetchMode: "per_task", upstreams: ["vendor", "new_api"], protocols: ["openai_video"],
   // Static model facts for the model plaza: which usage unit each public model bills by.
@@ -163,7 +163,11 @@ export function buildSubmitRequest(ctx) {
   return { url: base(ctx) + c.submitPath, method: "POST", headers: Object.assign(auth(ctx), { "Content-Type": "application/json" }), body };
 }
 export function parseSubmitResponse(ctx, resp) {
-  const c = cfg(ctx), b = unwrap(resp.body, envelopeFor(c, true));
+  const c = cfg(ctx), status = Number((resp || {}).status || 0);
+  // An upstream rejection reaches the client as one of three neutral messages;
+  // the upstream body (its request id, field paths, internal details) never does.
+  if (status && (status < 200 || status >= 300)) throw new Error(status === 429 ? "generation service is busy, please retry later" : status >= 500 ? "generation service is temporarily unavailable, please retry later" : "generation request was rejected, please check the duration, resolution, aspect ratio and references");
+  const b = unwrap(resp.body, envelopeFor(c, true));
   const id = b.id || b.task_id || b.request_id;
   const prefix = c.taskIdPrefix;
   if (typeof id !== "string" || !text(id) || (prefix && !id.startsWith(prefix))) throw new Error("upstream task ID missing; check task history before resubmitting");
