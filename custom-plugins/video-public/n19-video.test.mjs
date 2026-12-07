@@ -9,7 +9,7 @@ const img = n => `https://media.example/i${n}.png`;
 
 test('N19 plugin exposes one public per-request identity', () => {
   assert.deepEqual(plugin.meta.models, [MODEL]);
-  assert.equal(plugin.meta.version, '1.0.1');
+  assert.equal(plugin.meta.version, '1.0.2');
   assert.equal(plugin.meta.fetchMode, 'per_task');
   assert.equal(plugin.meta.baseUrl, undefined);
 });
@@ -33,11 +33,11 @@ test('only the per-request 720p tier is accepted', () => {
   for (const seconds of [3, 16, 5.5, -1, true, '', 'abc']) assert.throws(() => submit({ seconds }), /duration/i);
   assert.throws(() => submit({ n: 2 }), /one video/i);
   assert.throws(() => submit({ aspect_ratio: '2:1' }), /aspect ratio/i);
-  assert.throws(() => submit({ prompt: 'a'.repeat(3001) }), /prompt.*3000 characters/);
-  assert.throws(() => submit({ prompt: '字'.repeat(3001) }), /3000 characters/);
-  assert.equal(submit({ prompt: '字'.repeat(3000) }).body.parameters.prompt.length, 3000);
-  assert.equal(submit({ prompt: '😀'.repeat(3000) }).body.parameters.prompt.length, 6000);
-  assert.throws(() => submit({ prompt: '😀'.repeat(3001) }), /3000 characters/);
+  assert.throws(() => submit({ prompt: 'a'.repeat(2301) }), /prompt.*2300 characters/);
+  assert.throws(() => submit({ prompt: '字'.repeat(2301) }), /2300 characters/);
+  assert.equal(submit({ prompt: '字'.repeat(2300) }).body.parameters.prompt.length, 2300);
+  assert.equal(submit({ prompt: '😀'.repeat(2300) }).body.parameters.prompt.length, 4600);
+  assert.throws(() => submit({ prompt: '😀'.repeat(2301) }), /2300 characters/);
   assert.throws(() => submit({ parameters: { duration: 9 } }), /parameters/);
   assert.throws(() => plugin.buildSubmitRequest(ctx({}, { action: 'remix' })), /HTTPS/);
 });
