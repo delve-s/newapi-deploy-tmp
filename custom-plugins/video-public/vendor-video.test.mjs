@@ -175,3 +175,45 @@ test('meta: minimax-h3 declared with a seconds usage profile', () => {
   assert.ok(vendor.meta.channelConfig.properties.dialect.enum.includes('minimax_h3_v2'));
   assert.ok(!JSON.stringify(vendor.meta).includes(BASE));
 });
+test('upstream rejections become neutral messages: no body, request id, host or field path reaches the client', () => {
+  const body = { type: 'error', error: { type: 'bad_request_error', message: 'Invalid value for content (too_small). (validation_failed)', details: { issues: [{ path: 'content', code: 'too_small' }] } }, request_id: '63d00779-9248-4cc6-9be4-bf23faa5451d' };
+  for (const [status, expected] of [[422, /rejected/], [400, /rejected/], [429, /busy/], [500, /unavailable/], [503, /unavailable/]]) {
+    for (const mk of [ctxH3, ctxV.bind(null, FAST)]) {
+      let msg = ''; try { vendor.parseSubmitResponse(mk({}), { status, body }); } catch (e) { msg = String(e.message); }
+      assert.match(msg, expected);
+      for (const s of ['hi.hi.run', 'request_id', '63d00779', 'too_small', 'content', 'validation_failed', 'Invalid value']) assert.ok(!msg.includes(s), 'leaks "' + s + '": ' + msg);
+    }
+  }
+  // 2xx keeps parsing the body as before
+  assert.deepEqual(vendor.parseSubmitResponse(ctxH3({}), { status: 200, body: { task_id: 'abc123' } }), { taskId: 'abc123', taskData: { task_id: 'abc123' } });
+});
+test('route decode (no channel yet) resolves the model from the request body for both dialects', () => {
+  // Mirrors the host: before channel selection the context has no model/upstreamModel/config.
+  const dec = (body) => vendor.protocols.openai_video.decodeRequest({ body: { kind: 'json', value: body } });
+  const h3 = dec({ model: 'minimax-h3', prompt: 'p', seconds: 6, resolution: '720p', images: ['https://media.example/i.png'] });
+  assert.equal(h3.kind, 'submit'); assert.equal(h3.model, 'minimax-h3'); assert.equal(h3.action, 'image_to_video');
+  assert.equal(h3.requestBody.model, 'minimax-h3'); assert.equal(h3.requestBody.images.length, 1); // flat until the channel's dialect applies at submit
+  const h3cfg = vendor.protocols.openai_video.decodeRequest({ body: { kind: 'json', value: { model: 'minimax-h3', prompt: 'p', seconds: 6, resolution: '768p', images: ['https://media.example/i.png'] } }, config: H3_CONFIG });
+  assert.equal(h3cfg.requestBody.content[1].type, 'image_url'); assert.equal(h3cfg.requestBody.resolution, '768P');
+  // Without a channel the decode checks only the shape; limits apply at submit time.
+  assert.equal(dec({ model: 'minimax-h3', prompt: 'p', seconds: 31 }).kind, 'submit');
+  const n13 = dec({ model: 'Seedance2.5-长时-N13', prompt: 'p', seconds: 10 });
+  assert.equal(n13.model, 'Seedance2.5-长时-N13'); assert.equal(n13.action, 'text_to_video'); assert.equal(n13.requestBody.seconds, 10);
+  // With an explicit config the stored per-model limits are honoured during decode too.
+  const cfgDec = vendor.protocols.openai_video.decodeRequest({ body: { kind: 'json', value: { model: 'minimax-h3', prompt: 'p', seconds: 30 } }, config: H3_CONFIG });
+  assert.equal(cfgDec.requestBody.duration, 30);
+  // Unknown model without config still names the request model; the host's ownership check rejects it.
+  assert.throws(() => dec({ prompt: 'p', seconds: 6 }), /model/);
+});
+test('route decode without channel config checks only the shape; submit-time config enforces limits', () => {
+  const dec = (body) => vendor.protocols.openai_video.decodeRequest({ body: { kind: 'json', value: body } });
+  // Valid for the N19 channel config but above the plugin defaults: accepted at decode.
+  for (const body of [{ model: 'minimax-h3', prompt: 'x', seconds: 20, resolution: '1080p', aspect_ratio: '21:9' }, { model: 'minimax-h3', prompt: 'x', seconds: 30 }]) {
+    assert.equal(dec(body).kind, 'submit');
+  }
+  // Structural problems still fail at decode.
+  for (const body of [{ model: 'minimax-h3', prompt: 'x', seconds: 0 }, { model: 'minimax-h3', prompt: 'x', seconds: 2.5 }, { model: 'minimax-h3', prompt: 'x', seconds: 5, ratio: '16:9', aspect_ratio: '9:16' }, { model: 'minimax-h3', prompt: '', seconds: 5 }]) assert.throws(() => dec(body));
+  // The same 31 seconds is rejected once the executing channel's config applies (submit time).
+  assert.throws(() => vendor.buildSubmitRequest(ctxH3({ prompt: 'x', seconds: 31 })), /duration/);
+  assert.throws(() => vendor.buildSubmitRequest(ctxV(LONG, { prompt: 'x', seconds: 31 })), /duration/);
+});
