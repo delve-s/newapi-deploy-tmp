@@ -2,7 +2,7 @@
 // One public identity maps to three supplier operations: text-to-video, image-to-video (frames only) and
 // reference-to-video (any other reference media). Only the per-request 720p tier is exposed here.
 const spec = {
-  public: 'Seedance2.0-fast-按条-N19', family: 'scenepond-cs/seedance-2.0-fast', min: 4, max: 15, promptMax: 5000,
+  public: 'Seedance2.0-fast-按条-N19', family: 'scenepond-cs/seedance-2.0-fast', min: 4, max: 15,
   ratios: ['adaptive', '21:9', '16:9', '9:16', '4:3', '1:1', '3:4'], resolutions: ['720p'],
   limits: { image: 9, video: 3, audio: 3, total: 12 },
 };
@@ -10,7 +10,7 @@ const requestSchema = { requests: { type: 'number', unit: 'count', unitLabel: { 
 export const meta = {
   apiVersion: 1, key: 'n19-video', name: 'N19 视频', icon: 'text:N19',
   description: { en: 'N19 video task adapter', zh: 'N19 视频任务接口' },
-  version: '1.0.0', author: { name: 'DelveSoul' }, models: [spec.public], protocols: ['openai_video'], fetchMode: 'per_task',
+  version: '1.0.3', author: { name: 'DelveSoul' }, models: [spec.public], protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: requestSchema, usageProfiles: [{ models: [spec.public], schema: requestSchema }],
 };
 
@@ -45,7 +45,6 @@ function normalize(req, model) {
     delete req.content;
   }
   if (typeof req.prompt !== 'string' || !req.prompt.trim()) throw new Error('A nonempty prompt is required');
-  if (Array.from(req.prompt).length > spec.promptMax) throw new Error('Video prompt exceeds the selected model limit');
   if (req.n !== undefined && (!['number', 'string'].includes(typeof req.n) || Number(req.n) !== 1)) throw new Error('Only one video per request is supported');
   for (const raw of [req.seconds, req.duration]) {
     if (raw !== undefined && (!['number', 'string'].includes(typeof raw) || !String(raw).trim() || !Number.isInteger(Number(raw)) || Number(raw) < spec.min || Number(raw) > spec.max)) throw new Error('Video duration is outside the selected model range');
