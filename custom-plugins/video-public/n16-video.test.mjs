@@ -93,7 +93,7 @@ test('public query and errors never expose supplier URLs, task IDs, amount or di
 });
 
 test('successful N16 queries return the approved official video URL intact', () => {
-  const url='https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=fixture%2Fscope&X-Tos-Date=20261127T000000Z&X-Tos-Expires=86400&X-Tos-SignedHeaders=host&X-Tos-Signature=fixture';
+  const url='https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=fixture%2Fscope&X-Tos-Date=29991127T000000Z&X-Tos-Expires=86400&X-Tos-SignedHeaders=host&X-Tos-Signature=fixture';
   for(const model of plugin.meta.models) {
     const task={task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,video_url:url,id:'supplier-private',amount:0.76,error:'private diagnostic'}};
     const reply=plugin.protocols.openai_video.render(context({},model),task);
@@ -178,4 +178,38 @@ test('token profiles and sale catalogue use the intended public discount and sta
   assert.equal(sd25.description,'一秒低至 ¥0.4570 | 官方满血满参');
   const metadata=JSON.stringify(plugin.meta);
   for(const marker of ['globalaiopc','aizfw','zcbservice','sd_2.0_mini_discount']) assert.ok(!metadata.includes(marker));
+});
+
+const OFFICIAL='https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/output/video.mp4?X-Tos-Algorithm=TOS4-HMAC-SHA256&X-Tos-Credential=fixture%2Fscope&X-Tos-Date=29991203T000000Z&X-Tos-Expires=86400&X-Tos-SignedHeaders=host&X-Tos-Signature=fixture';
+const OSS='https://supplier-bucket.oss-cn-beijing.aliyuncs.com/output/video.mp4?Expires=1&Signature=fixture&OSSAccessKeyId=fixture';
+test('the official link kept in upstream_url is returned to the user ahead of the supplier copy', () => {
+  const reply=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:OFFICIAL,video_url:OSS,result_url:OSS,id:'supplier-private'}});
+  assert.equal(reply.url,OFFICIAL);
+  assert.ok(!JSON.stringify(reply).includes('supplier-bucket'));
+  assert.ok(!JSON.stringify(reply).includes('supplier-private'));
+  assert.equal(plugin.meta.version,'1.1.3');
+});
+test('an unapproved upstream_url falls back to an approved video_url, then to the content proxy', () => {
+  const host='ark-acg-cn-beijing.tos-cn-beijing.volces.com';
+  for(const bad of ['https://supplier.invalid/video.mp4','https://'+host+'.supplier.invalid/video.mp4','https://'+host+'/video.mp4?source=private-supplier','https://'+host+':8443/video.mp4','http://'+host+'/video.mp4','https://'+host+'/video.mp4?X-Tos-Signature=bad%0D%0Aheader']) {
+    const approved=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:bad,video_url:OFFICIAL}});
+    assert.equal(approved.url,OFFICIAL,'fallback to approved video_url for '+bad);
+    const proxied=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:bad,video_url:OSS}});
+    assert.equal(proxied.url,'/v1/videos/task_public/content','proxy for '+bad);
+  }
+  const onlyCopy=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,video_url:OSS}});
+  assert.equal(onlyCopy.url,'/v1/videos/task_public/content');
+  assert.ok(!JSON.stringify(onlyCopy).includes('supplier-bucket'));
+});
+
+test('an expired or undated official link falls back to the supplier copy or the content proxy', () => {
+  const expired=OFFICIAL.replace('29991203T000000Z','20201203T000000Z');
+  const undated=OFFICIAL.replace(/&X-Tos-Date=[^&]+/,'').replace(/&X-Tos-Expires=[^&]+/,'');
+  for(const link of [expired,undated]) {
+    const withCopy=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:link,video_url:OSS}});
+    assert.equal(withCopy.url,'/v1/videos/task_public/content');
+    assert.ok(!JSON.stringify(withCopy).includes('supplier-bucket'));
+    const alone=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:link}});
+    assert.equal(alone.url,'/v1/videos/task_public/content');
+  }
 });

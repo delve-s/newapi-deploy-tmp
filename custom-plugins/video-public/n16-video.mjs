@@ -17,7 +17,7 @@ function examples(resolutions) {
   return result;
 }
 export const meta = {
-  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.1.1',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
+  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.1.3',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
   description:{en:'Seedance video generation with an approved media library',zh:'Seedance视频生成与素材库审核'},
   fetchMode:'per_task',upstreams:['vendor'],protocols:['openai_video'],models:Object.keys(specifications),
   usageSchema:schema(['480p','720p','1080p']),usageExamples:examples(['480p','720p','1080p']),
@@ -137,19 +137,32 @@ function videoURL(value) {
   return url;
 }
 function officialVideoURL(value) {
-  const b=unwrap(value),url=b.video_url||b.result_url;
-  // Direct delivery is an N16-only exception. Match the exact Ark media bucket,
-  // never a shared object-storage suffix or a supplier-controlled redirect.
-  if(typeof url!=='string'||url.length>8192)return '';
-  const match=/^https:\/\/ark-acg-cn-beijing\.tos-cn-beijing\.volces\.com(?::443)?\/[a-zA-Z0-9/_.-]+\.mp4(?:\?([^\s#]+))?$/i.exec(url);
-  if(!match||/[\\\s]/.test(url)||/%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(url))return '';
-  const seen=[];
-  for(const part of (match[1]?match[1].split('&'):[])) {
-    const pair=/^(X-Tos-(?:Algorithm|Credential|Date|Expires|Signature|SignedHeaders))=([a-zA-Z0-9._~%+/:=-]+)$/.exec(part);
-    if(!pair||seen.includes(pair[1])||/%(?![0-9a-f]{2})/i.test(pair[2]))return '';
-    seen.push(pair[1]);
+  const b=unwrap(value);
+  // Direct delivery is an N16-only exception. The supplier keeps the official
+  // link in upstream_url and its own copy in video_url; return the first link
+  // that is exactly on the Ark media bucket, never a shared object-storage
+  // suffix or a supplier-controlled redirect.
+  for(const url of [b.upstream_url,b.video_url,b.result_url]) {
+    if(typeof url!=='string'||url.length>8192)continue;
+    const match=/^https:\/\/ark-acg-cn-beijing\.tos-cn-beijing\.volces\.com(?::443)?\/[a-zA-Z0-9/_.-]+\.mp4(?:\?([^\s#]+))?$/i.exec(url);
+    if(!match||/[\\\s]/.test(url)||/%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(url))continue;
+    const seen=[],params={};let approved=true;
+    for(const part of (match[1]?match[1].split('&'):[])) {
+      const pair=/^(X-Tos-(?:Algorithm|Credential|Date|Expires|Signature|SignedHeaders))=([a-zA-Z0-9._~%+/:=-]+)$/.exec(part);
+      if(!pair||seen.includes(pair[1])||/%(?![0-9a-f]{2})/i.test(pair[2])){approved=false;break;}
+      seen.push(pair[1]);params[pair[1]]=pair[2];
+    }
+    if(!approved)continue;
+    // The official link is signed for a limited time. Once it has expired the
+    // content proxy is the only working delivery, so hand that out instead.
+    const when=/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(params['X-Tos-Date']||'');
+    const ttl=/^(\d{1,7})$/.exec(params['X-Tos-Expires']||'');
+    if(!when||!ttl)continue;
+    const issued=Date.UTC(+when[1],+when[2]-1,+when[3],+when[4],+when[5],+when[6]);
+    if(!Number.isFinite(issued)||Date.now()>=issued+(+ttl[1])*1000)continue;
+    return url;
   }
-  return url;
+  return '';
 }
 export function buildSubmitRequest(ctx) {
   if(ctx.action==='remix'||(ctx.files||[]).length)throw new Error('请使用公开素材URL提交');
