@@ -257,3 +257,61 @@ test('public task projection omits private IDs, URLs, models, charges, diagnosti
     assert.deepEqual(task, original);
   }
 });
+
+test('accepts the canvas newapi-channel-1 input/parameters envelope as the flat contract', () => {
+  const media = [
+    { type: 'reference_image', url: 'https://media.example/ref.png' },
+    { type: 'reference_video', url: 'https://media.example/ref.mp4' },
+    { type: 'reference_voice', url: 'https://media.example/voice.mp3' },
+  ];
+  const envelope = { model: 'Seedance2.0-N17', input: { prompt: '@图1 @视频1 @音频1 a walking cat', media }, parameters: { resolution: '720P', ratio: '9:16', duration: 8, watermark: true } };
+  // Envelope-only contexts: no flat defaults from the helper, exactly like the canvas sends.
+  const lctx = (body, model) => ctx({ prompt: undefined, seconds: undefined, resolution: undefined, ...body }, { model });
+  const decoded = plugin.protocols.openai_video.decodeRequest({ model: 'Seedance2.0-N17', body: { kind: 'json', value: envelope } });
+  assert.equal(decoded.kind, 'submit');
+  assert.equal(decoded.action, 'image_to_video');
+  const body = plugin.buildSubmitRequest({ ...ctx({}, { model: 'Seedance2.0-N17' }), requestBody: decoded.requestBody }).body;
+  assert.equal(body.model, 'seedance2.0-A');
+  assert.equal(body.prompt, '@图1 @视频1 @音频1 a walking cat');
+  assert.equal(body.seconds, 8);
+  assert.equal(body.resolution, '720p');
+  assert.equal(body.aspect_ratio, '9:16');
+  assert.equal(body.watermark, undefined);
+  assert.deepEqual(body.references, [
+    { type: 'image', role: 'reference', source: 'https://media.example/ref.png' },
+    { type: 'video', role: 'reference', source: 'https://media.example/ref.mp4' },
+    { type: 'audio', role: 'reference', source: 'https://media.example/voice.mp3' },
+  ]);
+  // Usage is derived from the mapped values on every path (hold, submit, settlement).
+  assert.deepEqual(plugin.extractUsage(lctx(envelope, 'Seedance2.0-N17')), { seconds: 8, resolution: '720p' });
+  // The live failure: a plain text prompt in the envelope is accepted and defaults apply.
+  const plain = plugin.buildSubmitRequest(lctx({ input: { prompt: 'a walking cat' }, parameters: { resolution: '480P', ratio: '16:9', duration: 5 } }, 'Seedance2.0-N17')).body;
+  assert.deepEqual(plain, { model: 'seedance2.0-A', prompt: 'a walking cat', seconds: 5, resolution: '480p', aspect_ratio: '16:9' });
+  // Keyframe roles keep the frame contract: adaptive ratio, first or first+last.
+  const frames = plugin.buildSubmitRequest(lctx({ input: { prompt: 'morph', media: [{ type: 'first_frame', url: 'https://media.example/a.png' }, { type: 'last_frame', url: 'https://media.example/b.png' }] }, parameters: { resolution: '1080P', ratio: '16:9', duration: 4 } }, 'Seedance2.0-N17')).body;
+  assert.equal(frames.aspect_ratio, 'adaptive');
+  assert.deepEqual(frames.references.map(r => r.role), ['first_frame', 'last_frame']);
+  // Mini has no frame mode: a single first frame becomes a cited reference.
+  const mini = plugin.buildSubmitRequest(lctx({ input: { prompt: 'walk', media: [{ type: 'first_frame', url: 'https://media.example/a.png' }] }, parameters: { duration: 5 } }, 'Seedance2.0-mini-N17')).body;
+  assert.equal(mini.prompt, '@图1 walk');
+  assert.deepEqual(mini.references, [{ type: 'image', role: 'reference', source: 'https://media.example/a.png' }]);
+  assert.equal(mini.resolution, '480p');
+  assert.equal(mini.aspect_ratio, '16:9');
+  // Rejections stay in force before any paid submission.
+  const legacy = (input, parameters) => ({ input, parameters });
+  const rejects = (input, parameters, model, pattern) => assert.throws(() => plugin.buildSubmitRequest(lctx(legacy(input, parameters), model)), pattern);
+  rejects({ media: [] }, {}, 'Seedance2.0-N17', /nonempty prompt/i);
+  rejects({ prompt: 'x', media: [{ type: 'poster', url: 'https://media.example/a.png' }] }, {}, 'Seedance2.0-N17', /media type/i);
+  rejects({ prompt: 'x', media: [{ type: 'reference_image', url: 'http://media.example/a.png' }] }, {}, 'Seedance2.0-N17', /HTTPS/i);
+  rejects({ prompt: 'x', media: [{ type: 'reference_image', url: 'https://media.example/a.png' }, { type: 'first_frame', url: 'https://media.example/b.png' }] }, {}, 'Seedance2.0-N17', /frame mode/i);
+  rejects({ prompt: 'x' }, { seed: 7 }, 'Seedance2.0-N17', /parameter/i);
+  rejects({ prompt: 'x' }, { duration: 99 }, 'Seedance2.0-N17', /duration/i);
+  rejects({ prompt: 'x' }, { duration: 4 }, 'Seedance2.0-mini-N17', /duration/i);
+  rejects({ prompt: 'x' }, { resolution: '4K' }, 'Seedance2.0-mini-N17', /resolution/i);
+  rejects({ prompt: 'x' }, { watermark: 'yes' }, 'Seedance2.0-N17', /watermark/i);
+  // Flat fields next to the envelope, or a half envelope, stay rejected as before.
+  assert.throws(() => submit({ input: { prompt: 'x' }, parameters: {} }, { model: 'Seedance2.0-N17' }), /mix/i);
+  assert.throws(() => submit({ input: { prompt: 'x' } }, { model: 'Seedance2.0-N17' }), /Unsupported video field: input/i);
+  assert.throws(() => submit({ prompt: undefined, input: { prompt: 'x' } }, { model: 'Seedance2.0-N17' }), /nonempty prompt/i);
+  assert.throws(() => submit({ prompt: undefined, parameters: { duration: 5 } }, { model: 'Seedance2.0-N17' }), /Unsupported video field|nonempty prompt/i);
+});

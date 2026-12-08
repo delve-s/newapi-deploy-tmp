@@ -9,7 +9,7 @@ const secondsSchema = { type: 'number', unit: 'second', description: { en: 'Vide
 export const meta = {
   apiVersion: 1, key: 'n17-video', name: 'N17 视频', icon: 'text:N17',
   description: { en: 'N17 video task adapter', zh: 'N17 视频任务接口' },
-  version: '1.3.0', author: { name: 'DelveSoul' },
+  version: '1.4.0', author: { name: 'DelveSoul' },
   models: Object.keys(models), protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: { seconds: secondsSchema, resolution: { enum: ['480p', '720p'], description: { en: 'Output video resolution', zh: '输出视频分辨率' } } },
   usageProfiles: Object.entries(models).map(([name, spec]) => ({ models: [name], schema: { seconds: secondsSchema, resolution: { enum: spec.resolutions, description: { en: 'Output video resolution', zh: '输出视频分辨率' } } } })),
@@ -19,11 +19,41 @@ function text(value) { return typeof value === 'string' ? value.trim() : ''; }
 function base(ctx) { return text(ctx.baseUrl).replace(/\/+$/, '').replace(/\/v1$/, ''); }
 function auth(ctx) { return { Authorization: 'Bearer ' + ctx.apiKey, 'User-Agent': 'Mozilla/5.0' }; }
 function unwrap(body) { return body && body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : body || {}; }
+// Canvas's built-in "newapi-channel-1" (NewAPI media task) protocol wraps the prompt, media and
+// settings in input/parameters. Unwrap that envelope onto this adapter's flat contract first, so
+// the same model limits, frame rules, reference citations and billing apply to catalog channels.
+function unwrapLegacyEnvelope(req) {
+  // Only the complete envelope is unwrapped; a stray input or parameters key stays rejected below.
+  if (req.input === undefined || req.parameters === undefined) return req;
+  if (!req.input || typeof req.input !== 'object' || Array.isArray(req.input) || !req.parameters || typeof req.parameters !== 'object' || Array.isArray(req.parameters)) throw new Error('Video input and parameters must be JSON objects');
+  if (['prompt', 'content', 'references', 'images', 'videos', 'audios', 'referenceImages', 'referenceVideos', 'referenceAudios', 'first_image', 'last_image', 'seconds', 'duration', 'resolution', 'ratio', 'aspect_ratio'].some(key => req[key] !== undefined)) throw new Error('Do not mix the input/parameters envelope with flat video fields');
+  for (const key of Object.keys(req.input)) if (!['prompt', 'media'].includes(key)) throw new Error('Unsupported video input field: ' + key);
+  for (const key of Object.keys(req.parameters)) if (!['resolution', 'ratio', 'duration', 'watermark'].includes(key)) throw new Error('Unsupported video parameter: ' + key);
+  const out = { ...req };
+  delete out.input;delete out.parameters;
+  out.prompt = req.input.prompt;
+  if (req.input.media !== undefined) {
+    if (!Array.isArray(req.input.media)) throw new Error('Video input media must be an array');
+    const roles = { reference_image: ['image', 'reference'], first_frame: ['image', 'first_frame'], last_frame: ['image', 'last_frame'], reference_video: ['video', 'reference'], reference_voice: ['audio', 'reference'], reference_audio: ['audio', 'reference'] };
+    out.references = req.input.media.map(item => {
+      const role = item && typeof item === 'object' && !Array.isArray(item) && Object.prototype.hasOwnProperty.call(roles, item.type) ? roles[item.type] : undefined;
+      if (!role) throw new Error('Unsupported video input media type: ' + String(item && item.type));
+      return { type: role[0], role: role[1], source: item.url };
+    });
+  }
+  // The canvas always sends a watermark flag; this supplier has no watermark option, so it is dropped.
+  if (req.parameters.watermark !== undefined && typeof req.parameters.watermark !== 'boolean') throw new Error('watermark must be a boolean');
+  if (req.parameters.resolution !== undefined) out.resolution = req.parameters.resolution;
+  if (req.parameters.ratio !== undefined) out.aspect_ratio = req.parameters.ratio;
+  if (req.parameters.duration !== undefined) out.seconds = req.parameters.duration;
+  return out;
+}
 function normalize(req, model) {
   const entry = Object.entries(models).find(([name, spec]) => name === model || spec.target === model);
   if (!entry) throw new Error('The selected video model is not supported');
   const spec = entry[1];
   if (!req || typeof req !== 'object' || Array.isArray(req)) throw new Error('The request must be a JSON object');
+  req = unwrapLegacyEnvelope(req);
   if (req.content !== undefined) {
     if (!Array.isArray(req.content)) throw new Error('Video content must be an array');
     const refs = [], prompts = [];
