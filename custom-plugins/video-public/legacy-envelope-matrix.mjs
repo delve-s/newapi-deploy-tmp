@@ -118,8 +118,7 @@ for (const model of models) {
   }
   for (const [name, tpl] of shapeCases) {
     const env = JSON.parse(JSON.stringify(tpl).replace('"M"', JSON.stringify(model))); const a = run(plugin, model, env);
-    // n16 has no unique-URL rule (pre-existing); every other malformed shape must be rejected.
-    const expectAccept = /hyphen roles|reference_audio alias/.test(name) || (/duplicate URLs/.test(name) && !is17);
+    const expectAccept = /hyphen roles|reference_audio alias/.test(name);
     if (a.ok !== expectAccept) mismatches.push({ model, scenario: 'shape: ' + name, envelope: a.ok ? 'OK' : a.error, expected: expectAccept ? 'accept' : 'reject' });
     rows.push({ model, scenario: 'shape: ' + name, ok: a.ok, error: a.ok ? '' : classify(a.error), canvasAllows: null });
   }

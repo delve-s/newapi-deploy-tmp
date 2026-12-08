@@ -9,7 +9,7 @@ const secondsSchema = { type: 'number', unit: 'second', description: { en: 'Vide
 export const meta = {
   apiVersion: 1, key: 'n17-video', name: 'N17 视频', icon: 'text:N17',
   description: { en: 'N17 video task adapter', zh: 'N17 视频任务接口' },
-  version: '1.4.1', author: { name: 'DelveSoul' },
+  version: '1.4.2', author: { name: 'DelveSoul' },
   models: Object.keys(models), protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: { seconds: secondsSchema, resolution: { enum: ['480p', '720p'], description: { en: 'Output video resolution', zh: '输出视频分辨率' } } },
   usageProfiles: Object.entries(models).map(([name, spec]) => ({ models: [name], schema: { seconds: secondsSchema, resolution: { enum: spec.resolutions, description: { en: 'Output video resolution', zh: '输出视频分辨率' } } } })),
@@ -88,6 +88,11 @@ function normalize(req, model) {
   // The structured 2.5 contract publishes a 10,000-character prompt limit.
   if (spec.promptMax && Array.from(req.prompt).length > spec.promptMax) throw new Error('Video prompt exceeds the selected model limit');
   if (req.n !== undefined && (!['number', 'string'].includes(typeof req.n) || Number(req.n) !== 1)) throw new Error('Only one video per request is supported');
+  // Same rule as the envelope: prompt rewriting is not offered here, so an explicit request is refused instead of silently dropped.
+  if (req.prompt_extend !== undefined && req.prompt_extend !== null) {
+    if (typeof req.prompt_extend !== 'boolean') throw new Error('prompt_extend must be a boolean');
+    if (req.prompt_extend === true) throw new Error('提示词智能扩写（prompt_extend）当前渠道暂不支持，请关闭后重试');
+  }
   for (const raw of [req.seconds, req.duration]) {
     if (raw !== undefined && (!['number', 'string'].includes(typeof raw) || !String(raw).trim() || !Number.isInteger(Number(raw)) || Number(raw) < spec.min || Number(raw) > spec.max)) throw new Error('Video duration is outside the selected model range');
   }

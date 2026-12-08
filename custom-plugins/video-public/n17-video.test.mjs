@@ -50,6 +50,14 @@ test('2.5 preserves every reference and citation at model-specific material limi
   }
 });
 
+test('flat prompt_extend follows the same rule as the envelope: false is a no-op, true is refused', () => {
+  const quiet = submit({ prompt_extend: false });
+  assert.equal(quiet.body.prompt_extend, undefined);
+  assert.equal(submit({ prompt_extend: null }).body.prompt_extend, undefined);
+  assert.throws(() => submit({ prompt_extend: true }), /智能扩写/);
+  assert.throws(() => submit({ prompt_extend: 'yes' }), /boolean/);
+});
+
 test('2.5 public projection keeps 30-second duration without disclosing supplier fields', () => {
   const task = { task_id: 'task_public', model: 'Seedance2.5-N17', status: 'SUCCESS', data: { seconds: 30, duration: 30, model: 'seedance2.5-A', upstream_url: 'https://supplier-canary.invalid/key' } };
   const out = plugin.protocols.openai_video.render({}, task);
