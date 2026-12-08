@@ -17,7 +17,7 @@ function examples(resolutions) {
   return result;
 }
 export const meta = {
-  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.2.1',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
+  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.2.2',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
   description:{en:'Seedance video generation with an approved media library',zh:'Seedance视频生成与素材库审核'},
   fetchMode:'per_task',upstreams:['vendor'],protocols:['openai_video'],models:Object.keys(specifications),
   usageSchema:schema(['480p','720p','1080p']),usageExamples:examples(['480p','720p','1080p']),
@@ -122,6 +122,10 @@ function normalize(ctx) {
     }
   }
   const count=k=>(body[k]||[]).length;
+  // The same file twice only wastes a material slot and confuses the citation numbering, so ordinary
+  // references must be unique (as on N17). An identical first and last frame is a legitimate static shot.
+  const seenURLs=new Set();
+  for(const key of ['reference_images','reference_videos','reference_audios'])for(const url of body[key]||[]){if(seenURLs.has(url))throw new Error('素材链接不能重复');seenURLs.add(url);}
   // Use the documented conservative common limit until the 2.5 page's conflicting
   // bottom-of-page limits have been confirmed against the account capabilities.
   if(count('reference_images')>9||count('reference_videos')>3||count('reference_audios')>3||count('first_image')>1||count('last_image')>1||fields.reduce((n,k)=>n+count(k),0)>12)throw new Error('素材数量超出当前渠道范围');

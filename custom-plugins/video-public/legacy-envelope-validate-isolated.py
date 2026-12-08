@@ -81,9 +81,9 @@ def main():
     new.execute('update task_plugins set active=0')
     ts = int(time.time())
     new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',
-        ('n17-video', 1, '1.4.1', N17_SOURCE, hashlib.sha256(N17_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
+        ('n17-video', 1, '1.4.2', N17_SOURCE, hashlib.sha256(N17_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
     new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',
-        ('n16-video', 1, '1.2.1', N16_SOURCE, hashlib.sha256(N16_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
+        ('n16-video', 1, '1.2.2', N16_SOURCE, hashlib.sha256(N16_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
     all_models = models17+models16
     for key, value in {'fetch_setting.allowed_ports': ['8080'], 'fetch_setting.domain_filter_mode': True, 'fetch_setting.domain_list': [mock17, 'n16-safe-upstream'],
         'fetch_setting.allow_private_ip': True, 'ServerAddress': 'http://gateway.example.invalid', 'TaskPublicAddress': 'http://gateway.example.invalid',
@@ -187,6 +187,8 @@ def main():
             ('half envelope without prompt', {'model': 'Seedance2.0-N17', 'input': {'prompt': 'x'}}, 'prompt'),
             ('non-boolean watermark', envelope('Seedance2.0-N17', 'x', watermark='yes'), 'watermark'),
             ('prompt rewrite unsupported', envelope('Seedance2.0-N17', 'x', prompt_extend=True), '智能扩写'),
+            ('flat prompt rewrite refused like the envelope', {'model': 'Seedance2.0-N17', 'prompt': 'x', 'seconds': 5, 'prompt_extend': True}, '智能扩写'),
+            ('flat prompt_extend false still accepted shape is covered by the loop above; non-boolean refused', {'model': 'Seedance2.0-N17', 'prompt': 'x', 'seconds': 5, 'prompt_extend': 'yes'}, 'boolean'),
         ]:
             status, out = api('/v1/videos', body); assert status == 400 and needle in json.dumps(out, ensure_ascii=False), (label, status, out); clean(out)
         assert count('n17') == before
@@ -226,6 +228,8 @@ def main():
             ('mixed flat and envelope', {'model': 'Seedance2.0-N16', 'prompt': 'x', **envelope('Seedance2.0-N16', 'y')}, '混用'),
             ('half envelope', {'model': 'Seedance2.0-N16', 'input': {'prompt': 'x'}}, 'input'),
             ('prompt rewrite unsupported', envelope('Seedance2.0-N16', 'x', prompt_extend=True), '智能扩写'),
+            ('duplicate ordinary reference refused', envelope('Seedance2.0-N16', 'x', [media3[0], media3[0]]), '不能重复'),
+            ('duplicate across image and video refused', envelope('Seedance2.0-N16', 'x', [media3[0], {'type': 'reference_video', 'url': media3[0]['url']}]), '不能重复'),
         ]:
             status, out = api('/v1/videos', body); assert status == 400 and needle in json.dumps(out, ensure_ascii=False), (label, status, out); clean(out)
         assert count('n16') == before

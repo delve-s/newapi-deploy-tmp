@@ -187,7 +187,7 @@ test('the official link kept in upstream_url is returned to the user ahead of th
   assert.equal(reply.url,OFFICIAL);
   assert.ok(!JSON.stringify(reply).includes('supplier-bucket'));
   assert.ok(!JSON.stringify(reply).includes('supplier-private'));
-  assert.equal(plugin.meta.version,'1.2.1');
+  assert.equal(plugin.meta.version,'1.2.2');
 });
 test('an unapproved upstream_url falls back to an approved video_url, then to the content proxy', () => {
   const host='ark-acg-cn-beijing.tos-cn-beijing.volces.com';
@@ -212,6 +212,18 @@ test('an expired or undated official link falls back to the supplier copy or the
     const alone=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:link}});
     assert.equal(alone.url,'/v1/videos/task_public/content');
   }
+});
+
+test('refuses duplicate ordinary reference URLs but allows an identical first and last frame', () => {
+  const dup = { images: ['https://media.invalid/a.png', 'https://media.invalid/b.png'], videos: ['https://media.invalid/a.mp4'], audios: ['https://media.invalid/a.png'] };
+  assert.throws(() => plugin.buildSubmitRequest(context({ ...dup })), /素材链接不能重复/);
+  assert.throws(() => plugin.buildSubmitRequest(context({ images: ['https://media.invalid/a.png', 'https://media.invalid/a.png'] })), /素材链接不能重复/);
+  assert.throws(() => plugin.buildSubmitRequest(context({ prompt: undefined, content: [{ type: 'text', text: 'x' }, { type: 'image_url', image_url: { url: 'https://media.invalid/a.png' } }, { type: 'video_url', video_url: { url: 'https://media.invalid/a.png' } }] })), /素材链接不能重复/);
+  const unique = plugin.buildSubmitRequest(context({ images: ['https://media.invalid/a.png'], videos: ['https://media.invalid/a.mp4'] })).body;
+  assert.deepEqual(unique.reference_images, ['https://media.invalid/a.png']);
+  const staticShot = plugin.buildSubmitRequest(context({ first_image: ['https://media.invalid/same.png'], last_image: ['https://media.invalid/same.png'] })).body;
+  assert.deepEqual(staticShot.first_image, ['https://media.invalid/same.png']);
+  assert.deepEqual(staticShot.last_image, ['https://media.invalid/same.png']);
 });
 
 test('accepts the canvas newapi-channel-1 input/parameters envelope as the flat contract', () => {
