@@ -55,6 +55,10 @@ test('2.5 public projection keeps 30-second duration without disclosing supplier
   const out = plugin.protocols.openai_video.render({}, task);
   assert.equal(out.seconds, 30);
   assert.equal(out.duration, 30);
+  // Standard clients fetch the finished video from the public content address; no other state exposes one.
+  assert.equal(out.url, '/v1/videos/task_public/content');
+  assert.equal(plugin.protocols.openai_video.render({}, { ...task, status: 'IN_PROGRESS' }).url, undefined);
+  assert.equal(plugin.protocols.openai_video.render({}, { ...task, status: 'FAILURE' }).url, undefined);
   assert.ok(!JSON.stringify(out).includes('supplier-canary'));
   assert.ok(!JSON.stringify(out).includes('seedance2.5-A'));
   // The host's persisted TaskView need not carry a model identity on retrieval.
@@ -309,6 +313,23 @@ test('accepts the canvas newapi-channel-1 input/parameters envelope as the flat 
   rejects({ prompt: 'x' }, { duration: 4 }, 'Seedance2.0-mini-N17', /duration/i);
   rejects({ prompt: 'x' }, { resolution: '4K' }, 'Seedance2.0-mini-N17', /resolution/i);
   rejects({ prompt: 'x' }, { watermark: 'yes' }, 'Seedance2.0-N17', /watermark/i);
+  // The canvas protocol always sends prompt_extend and watermark; neither option exists here.
+  const canvasDefaults = plugin.buildSubmitRequest(lctx({ input: { prompt: 'a walking cat' }, parameters: { resolution: '480P', ratio: '16:9', duration: 5, watermark: false, prompt_extend: false } }, 'Seedance2.0-N17')).body;
+  assert.deepEqual(canvasDefaults, { model: 'seedance2.0-A', prompt: 'a walking cat', seconds: 5, resolution: '480p', aspect_ratio: '16:9' });
+  const nullFlags = plugin.buildSubmitRequest(lctx({ input: { prompt: 'a walking cat' }, parameters: { duration: 5, watermark: null, prompt_extend: null } }, 'Seedance2.0-N17')).body;
+  assert.equal(nullFlags.watermark, undefined);assert.equal(nullFlags.prompt_extend, undefined);
+  rejects({ prompt: 'x' }, { prompt_extend: true }, 'Seedance2.0-N17', /智能扩写/);
+  rejects({ prompt: 'x' }, { prompt_extend: 'yes' }, 'Seedance2.0-N17', /boolean/);
+  rejects({ prompt: 'x' }, { watermark: null, prompt_extend: 'no' }, 'Seedance2.0-N17', /boolean/);
+  rejects({ prompt: 'x' }, { generate_audio: true }, 'Seedance2.0-N17', /generate_audio/);
+  // Canvas cites references as 参考图1 / 参考视频1 / 参考音频1; the supplier contract needs @图1 / @视频1 / @音频1.
+  const media4 = [media[0], { type: 'reference_image', url: 'https://media.example.invalid/b.png' }, media[1], media[2]];
+  const cited = plugin.buildSubmitRequest(lctx({ input: { prompt: '参考图1 与 参考视频 1、参考音频1 的风格，@参考图片 2 的色调，参考音色 1', media: media4 }, parameters: { duration: 8 } }, 'Seedance2.0-N17')).body;
+  assert.equal(cited.prompt, '@图1 与 @视频1、@音频1 的风格，@图2 的色调，@音频1');
+  const uncited = plugin.buildSubmitRequest(lctx({ input: { prompt: '参考图1 的风格' }, parameters: { duration: 5 } }, 'Seedance2.0-N17')).body;
+  assert.equal(uncited.prompt, '参考图1 的风格');assert.equal(uncited.references, undefined);
+  const hyphenated = plugin.buildSubmitRequest(lctx({ input: { prompt: 'morph', media: [{ type: 'first-frame', url: 'https://media.example/a.png' }, { type: 'last-frame', url: 'https://media.example/b.png' }] }, parameters: { duration: 4 } }, 'Seedance2.0-N17')).body;
+  assert.deepEqual(hyphenated.references.map(r => r.role), ['first_frame', 'last_frame']);
   // Flat fields next to the envelope, or a half envelope, stay rejected as before.
   assert.throws(() => submit({ input: { prompt: 'x' }, parameters: {} }, { model: 'Seedance2.0-N17' }), /mix/i);
   assert.throws(() => submit({ input: { prompt: 'x' } }, { model: 'Seedance2.0-N17' }), /Unsupported video field: input/i);

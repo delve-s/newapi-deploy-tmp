@@ -81,9 +81,9 @@ def main():
     new.execute('update task_plugins set active=0')
     ts = int(time.time())
     new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',
-        ('n17-video', 1, '1.4.0', N17_SOURCE, hashlib.sha256(N17_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
+        ('n17-video', 1, '1.4.1', N17_SOURCE, hashlib.sha256(N17_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
     new.execute('insert into task_plugins (key,api_version,version,source,source_hash,icon,enabled,active,created_at,remark) values (?,?,?,?,?,?,?,?,?,?)',
-        ('n16-video', 1, '1.2.0', N16_SOURCE, hashlib.sha256(N16_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
+        ('n16-video', 1, '1.2.1', N16_SOURCE, hashlib.sha256(N16_SOURCE.encode()).hexdigest(), '', 1, 1, ts, 'isolated legacy envelope validation'))
     all_models = models17+models16
     for key, value in {'fetch_setting.allowed_ports': ['8080'], 'fetch_setting.domain_filter_mode': True, 'fetch_setting.domain_list': [mock17, 'n16-safe-upstream'],
         'fetch_setting.allow_private_ip': True, 'ServerAddress': 'http://gateway.example.invalid', 'TaskPublicAddress': 'http://gateway.example.invalid',
@@ -151,19 +151,21 @@ def main():
         # ---- N17: every public model accepts the envelope and the supplier receives the flat contract ----
         for item in C17:
             before = count('n17')
-            status, out = api('/v1/videos', envelope(item['alias'], '@图1 @视频1 @音频1 isolated legacy', media3, resolution='720P', ratio='9:16', duration=8, watermark=False))
+            status, out = api('/v1/videos', envelope(item['alias'], '参考图1 @视频1 参考音频1 isolated legacy', media3, resolution='720P', ratio='9:16', duration=8, watermark=False, prompt_extend=False))
             assert status == 200, (item['alias'], status, out); clean(out)
             assert count('n17') == before+1
             req = sent('n17'); body = req['body']
             assert req['path'] == '/v1/videos' and req['auth'] == 'Bearer fixture-private-key'
             assert body['model'] == item['target'] and body['prompt'] == '@图1 @视频1 @音频1 isolated legacy', body
             assert body['seconds'] == 8 and body['resolution'] == '720p' and body['aspect_ratio'] == '9:16', body
-            assert 'input' not in body and 'parameters' not in body and 'ratio' not in body and 'watermark' not in body, body
+            assert 'input' not in body and 'parameters' not in body and 'ratio' not in body and 'watermark' not in body and 'prompt_extend' not in body, body
             assert [(r['type'], r['role'], r['source']) for r in body['references']] == [('image', 'reference', media3[0]['url']), ('video', 'reference', media3[1]['url']), ('audio', 'reference', media3[2]['url'])], body
             row = terminal(out['id']); assert row['status'] == 'SUCCESS' and row['quota'] > 0, row
             status, view = api('/v1/videos/'+out['id']); assert status == 200 and view.get('seconds') == 8 and view.get('resolution') == '720p', view; clean(view)
+            # A standard client downloads the finished video from the public address in the view.
+            assert view.get('url') == '/v1/videos/'+out['id']+'/content', view
             status, content = api('/v1/videos/'+out['id']+'/content'); assert status == 200 and content == '0000ftypfixture', (status, content)
-        cases.append('N17: all five models accept the canvas envelope; supplier receives the flat contract (prompt, 720p, 9:16, 8s, three cited references); tasks settle and public views are clean')
+        cases.append('N17: all five models accept the real canvas envelope (prompt_extend, 参考图/参考视频/参考音频 tokens translated to @图/@视频/@音频); supplier receives the flat contract (720p, 9:16, 8s, three cited references); tasks settle, views carry the content url and stay clean')
         status, out = api('/v1/videos', envelope('Seedance2.0-N17', 'a walking cat', resolution='720P', ratio='16:9', duration=5))
         assert status == 200, (status, out); body = sent('n17')['body']
         assert body == {'model': 'seedance2.0-A', 'prompt': 'a walking cat', 'seconds': 5, 'resolution': '720p', 'aspect_ratio': '16:9'}, body
@@ -184,21 +186,22 @@ def main():
             ('mixed flat and envelope', {'model': 'Seedance2.0-N17', 'prompt': 'x', **envelope('Seedance2.0-N17', 'y')}, 'mix'),
             ('half envelope without prompt', {'model': 'Seedance2.0-N17', 'input': {'prompt': 'x'}}, 'prompt'),
             ('non-boolean watermark', envelope('Seedance2.0-N17', 'x', watermark='yes'), 'watermark'),
+            ('prompt rewrite unsupported', envelope('Seedance2.0-N17', 'x', prompt_extend=True), '智能扩写'),
         ]:
-            status, out = api('/v1/videos', body); assert status == 400 and needle in json.dumps(out), (label, status, out); clean(out)
+            status, out = api('/v1/videos', body); assert status == 400 and needle in json.dumps(out, ensure_ascii=False), (label, status, out); clean(out)
         assert count('n17') == before
         cases.append('N17: out-of-range duration, unknown media type, unknown parameter, mixed fields, half envelope and bad watermark are rejected before submission (no supplier call)')
         # ---- N16: every public model accepts the envelope and the private boundary receives the flat contract ----
         targets16 = {'Seedance2.0-mini-N16': 'sd_2.0_mini_discount', 'Seedance2.0-fast-N16': 'sd_2.0_fast_discount', 'Seedance2.0-N16': 'sd_2.0_discount', 'Seedance2.5-N16': 'sd_2.5_discount_v1'}
         for model, target in targets16.items():
             before = count('n16')
-            status, out = api('/v1/videos', envelope(model, 'A quiet scene', media3, resolution='720P', ratio='9:16', duration=8, watermark=False))
+            status, out = api('/v1/videos', envelope(model, 'A quiet scene', media3, resolution='720P', ratio='9:16', duration=8, watermark=False, prompt_extend=False))
             assert status == 200, (model, status, out); clean(out)
             assert count('n16') == before+1
             req = sent('n16'); body = req['body']
             assert req['path'] == '/internal/v1/videos' and req['auth'] == 'Bearer fixture-key' and req['submit_id'], req
             assert body['model'] == target and body['prompt'] == 'A quiet scene' and body['duration'] == 8 and body['resolution'] == '720p' and body['aspect_ratio'] == '9:16', body
-            assert 'input' not in body and 'parameters' not in body and 'watermark' not in body, body
+            assert 'input' not in body and 'parameters' not in body and 'watermark' not in body and 'prompt_extend' not in body, body
             assert body['reference_images'] == [media3[0]['url']] and body['reference_videos'] == [media3[1]['url']] and body['reference_audios'] == [media3[2]['url']], body
             task = terminal(out['id']); assert task['status'] == 'SUCCESS' and task['quota'] > 0, task
             status, view = api('/v1/videos/'+out['id']); assert status == 200 and view.get('status') == 'completed' and view.get('usage', {}).get('total_tokens') == 194400, view; clean(view)
@@ -222,6 +225,7 @@ def main():
             ('frames mixed with references', envelope('Seedance2.0-N16', 'x', frames+[media3[0]]), '混用'),
             ('mixed flat and envelope', {'model': 'Seedance2.0-N16', 'prompt': 'x', **envelope('Seedance2.0-N16', 'y')}, '混用'),
             ('half envelope', {'model': 'Seedance2.0-N16', 'input': {'prompt': 'x'}}, 'input'),
+            ('prompt rewrite unsupported', envelope('Seedance2.0-N16', 'x', prompt_extend=True), '智能扩写'),
         ]:
             status, out = api('/v1/videos', body); assert status == 400 and needle in json.dumps(out, ensure_ascii=False), (label, status, out); clean(out)
         assert count('n16') == before

@@ -9,7 +9,7 @@ const secondsSchema = { type: 'number', unit: 'second', description: { en: 'Vide
 export const meta = {
   apiVersion: 1, key: 'n17-video', name: 'N17 视频', icon: 'text:N17',
   description: { en: 'N17 video task adapter', zh: 'N17 视频任务接口' },
-  version: '1.4.0', author: { name: 'DelveSoul' },
+  version: '1.4.1', author: { name: 'DelveSoul' },
   models: Object.keys(models), protocols: ['openai_video'], fetchMode: 'per_task',
   usageSchema: { seconds: secondsSchema, resolution: { enum: ['480p', '720p'], description: { en: 'Output video resolution', zh: '输出视频分辨率' } } },
   usageProfiles: Object.entries(models).map(([name, spec]) => ({ models: [name], schema: { seconds: secondsSchema, resolution: { enum: spec.resolutions, description: { en: 'Output video resolution', zh: '输出视频分辨率' } } } })),
@@ -28,7 +28,7 @@ function unwrapLegacyEnvelope(req) {
   if (!req.input || typeof req.input !== 'object' || Array.isArray(req.input) || !req.parameters || typeof req.parameters !== 'object' || Array.isArray(req.parameters)) throw new Error('Video input and parameters must be JSON objects');
   if (['prompt', 'content', 'references', 'images', 'videos', 'audios', 'referenceImages', 'referenceVideos', 'referenceAudios', 'first_image', 'last_image', 'seconds', 'duration', 'resolution', 'ratio', 'aspect_ratio'].some(key => req[key] !== undefined)) throw new Error('Do not mix the input/parameters envelope with flat video fields');
   for (const key of Object.keys(req.input)) if (!['prompt', 'media'].includes(key)) throw new Error('Unsupported video input field: ' + key);
-  for (const key of Object.keys(req.parameters)) if (!['resolution', 'ratio', 'duration', 'watermark'].includes(key)) throw new Error('Unsupported video parameter: ' + key);
+  for (const key of Object.keys(req.parameters)) if (!['resolution', 'ratio', 'duration', 'watermark', 'prompt_extend', 'generate_audio'].includes(key)) throw new Error('Unsupported video parameter: ' + key);
   const out = { ...req };
   delete out.input;delete out.parameters;
   out.prompt = req.input.prompt;
@@ -36,13 +36,24 @@ function unwrapLegacyEnvelope(req) {
     if (!Array.isArray(req.input.media)) throw new Error('Video input media must be an array');
     const roles = { reference_image: ['image', 'reference'], first_frame: ['image', 'first_frame'], last_frame: ['image', 'last_frame'], reference_video: ['video', 'reference'], reference_voice: ['audio', 'reference'], reference_audio: ['audio', 'reference'] };
     out.references = req.input.media.map(item => {
-      const role = item && typeof item === 'object' && !Array.isArray(item) && Object.prototype.hasOwnProperty.call(roles, item.type) ? roles[item.type] : undefined;
+      const kind = item && typeof item === 'object' && !Array.isArray(item) && typeof item.type === 'string' ? item.type.replace(/-/g, '_') : '';
+      const role = Object.prototype.hasOwnProperty.call(roles, kind) ? roles[kind] : undefined;
       if (!role) throw new Error('Unsupported video input media type: ' + String(item && item.type));
       return { type: role[0], role: role[1], source: item.url };
     });
+    // The canvas protocol cites references as 参考图1 / 参考视频1 / 参考音频1; the supplier contract
+    // requires @图1 / @视频1 / @音频1, so the canvas spelling is translated only when media is attached.
+    // The canvas production writer normalises citations to 参考图1; an optional @ and spaces are tolerated.
+    if (typeof out.prompt === 'string' && out.references.length) out.prompt = out.prompt
+      .replace(/@?参考图片\s*([0-9]+)|@?参考图\s*([0-9]+)/g, (m, a, b) => '@图' + (a || b))
+      .replace(/@?参考视频\s*([0-9]+)/g, '@视频$1')
+      .replace(/@?参考音[频色]\s*([0-9]+)/g, '@音频$1');
   }
-  // The canvas always sends a watermark flag; this supplier has no watermark option, so it is dropped.
-  if (req.parameters.watermark !== undefined && typeof req.parameters.watermark !== 'boolean') throw new Error('watermark must be a boolean');
+  const flag = name => { const value = req.parameters[name]; if (value !== undefined && value !== null && typeof value !== 'boolean') throw new Error(name + ' must be a boolean'); return value; };
+  // The canvas always sends watermark and prompt_extend; neither option exists on this supplier.
+  flag('watermark');
+  if (flag('prompt_extend') === true) throw new Error('提示词智能扩写（prompt_extend）当前渠道暂不支持，请关闭后重试');
+  if (req.parameters.generate_audio !== undefined && req.parameters.generate_audio !== null) out.generate_audio = req.parameters.generate_audio;
   if (req.parameters.resolution !== undefined) out.resolution = req.parameters.resolution;
   if (req.parameters.ratio !== undefined) out.aspect_ratio = req.parameters.ratio;
   if (req.parameters.duration !== undefined) out.seconds = req.parameters.duration;
@@ -213,6 +224,9 @@ export const protocols = { openai_video: {
       if ((typeof v === 'number' || typeof v === 'string' && v.trim()) && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 30) out[key] = v;
     }
     if (typeof d.resolution === 'string' && ['480p', '720p', '1080p', '4k'].includes(d.resolution.toLowerCase())) out.resolution = d.resolution;
+    // A standard NewAPI client, including canvas's built-in newapi-channel-1, downloads the finished
+    // video from this public content address. It is relative to the gateway and never names the supplier.
+    if (task.status === 'SUCCESS') out.url = '/v1/videos/' + encodeURIComponent(task.task_id) + '/content';
     if (task.status === 'FAILURE') out.error = { code: 'video_generation_failed', message: '视频生成失败，请检查提示词和参考素材；持续失败请联系管理员并提供任务编号。' };
     return out;
   },

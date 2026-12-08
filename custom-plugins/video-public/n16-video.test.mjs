@@ -187,7 +187,7 @@ test('the official link kept in upstream_url is returned to the user ahead of th
   assert.equal(reply.url,OFFICIAL);
   assert.ok(!JSON.stringify(reply).includes('supplier-bucket'));
   assert.ok(!JSON.stringify(reply).includes('supplier-private'));
-  assert.equal(plugin.meta.version,'1.2.0');
+  assert.equal(plugin.meta.version,'1.2.1');
 });
 test('an unapproved upstream_url falls back to an approved video_url, then to the content proxy', () => {
   const host='ark-acg-cn-beijing.tos-cn-beijing.volces.com';
@@ -264,4 +264,15 @@ test('accepts the canvas newapi-channel-1 input/parameters envelope as the flat 
   assert.throws(() => plugin.buildSubmitRequest(context({ prompt: undefined, parameters: { duration: 5 } })), /不支持的生成参数：parameters/);
   assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { watermark: 'yes' }))), /watermark必须是布尔值/);
   assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { watermark: true }))), /不支持自定义水印/);
+  // The canvas protocol always sends prompt_extend and watermark; neither option exists here.
+  const canvasDefaults = plugin.buildSubmitRequest(context(legacy({ prompt: 'A quiet scene' }, { resolution: '480p', ratio: '16:9', duration: 5, watermark: false, prompt_extend: false, generate_audio: false }))).body;
+  assert.equal(canvasDefaults.prompt, 'A quiet scene');assert.equal(canvasDefaults.generate_audio, false);
+  assert.equal(canvasDefaults.watermark, undefined);assert.equal(canvasDefaults.prompt_extend, undefined);
+  const nullFlags = plugin.buildSubmitRequest(context(legacy({ prompt: 'A quiet scene' }, { duration: 5, watermark: null, prompt_extend: null }))).body;
+  assert.equal(nullFlags.generate_audio, true);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { prompt_extend: true }))), /智能扩写/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { prompt_extend: 'yes' }))), /必须是布尔值/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { generate_audio: 'yes' }))), /generate_audio必须是布尔值/);
+  const hyphenated = plugin.buildSubmitRequest(context(legacy({ prompt: 'morph', media: [{ type: 'first-frame', url: 'https://media.invalid/first.png' }] }, { duration: 5 }))).body;
+  assert.deepEqual(hyphenated.first_image, ['https://media.invalid/first.png']);
 });
