@@ -187,7 +187,7 @@ test('the official link kept in upstream_url is returned to the user ahead of th
   assert.equal(reply.url,OFFICIAL);
   assert.ok(!JSON.stringify(reply).includes('supplier-bucket'));
   assert.ok(!JSON.stringify(reply).includes('supplier-private'));
-  assert.equal(plugin.meta.version,'1.1.3');
+  assert.equal(plugin.meta.version,'1.2.0');
 });
 test('an unapproved upstream_url falls back to an approved video_url, then to the content proxy', () => {
   const host='ark-acg-cn-beijing.tos-cn-beijing.volces.com';
@@ -212,4 +212,56 @@ test('an expired or undated official link falls back to the supplier copy or the
     const alone=plugin.protocols.openai_video.render(context(),{task_id:'task_public',status:'SUCCESS',data:{totalTokens:194400,upstream_url:link}});
     assert.equal(alone.url,'/v1/videos/task_public/content');
   }
+});
+
+test('accepts the canvas newapi-channel-1 input/parameters envelope as the flat contract', () => {
+  const envelope = { input: { prompt: 'A quiet scene', media: [
+    { type: 'reference_image', url: 'https://media.invalid/image.png' },
+    { type: 'reference_video', url: 'https://media.invalid/video.mp4' },
+    { type: 'reference_voice', url: 'https://media.invalid/audio.mp3' },
+  ] }, parameters: { resolution: '720P', ratio: '9:16', duration: 8, watermark: false } };
+  const out = plugin.buildSubmitRequest(context({ prompt: undefined, ...envelope }));
+  assert.equal(out.body.model, 'sd_2.0_mini_discount');
+  assert.equal(out.body.prompt, 'A quiet scene');
+  assert.equal(out.body.duration, 8);
+  assert.equal(out.body.resolution, '720p');
+  assert.equal(out.body.aspect_ratio, '9:16');
+  assert.equal(out.body.watermark, undefined);
+  assert.deepEqual(out.body.reference_images, ['https://media.invalid/image.png']);
+  assert.deepEqual(out.body.reference_videos, ['https://media.invalid/video.mp4']);
+  assert.deepEqual(out.body.reference_audios, ['https://media.invalid/audio.mp3']);
+  const usage = plugin.extractUsage(context({ prompt: undefined, ...envelope }));
+  assert.equal(usage.has_reference_video, 'yes');
+  assert.equal(usage.resolution, '720p');
+  // The live failure: a plain text prompt in the envelope is accepted and defaults apply.
+  const plain = plugin.buildSubmitRequest(context({ prompt: undefined, input: { prompt: 'A quiet scene' }, parameters: { resolution: '480P', ratio: '16:9', duration: 5 } })).body;
+  assert.deepEqual(plain, { model: 'sd_2.0_mini_discount', prompt: 'A quiet scene', duration: 5, resolution: '480p', aspect_ratio: '16:9', generate_audio: true, return_last_frame: false, output_format: 'mp4' });
+  // Keyframes map onto the array fields; 2.5 follows the frame image.
+  const frames = plugin.buildSubmitRequest(context({ prompt: undefined, input: { prompt: 'morph', media: [{ type: 'first_frame', url: 'https://media.invalid/first.png' }, { type: 'last_frame', url: 'https://media.invalid/last.png' }] }, parameters: { duration: 5 } })).body;
+  assert.deepEqual(frames.first_image, ['https://media.invalid/first.png']);
+  assert.deepEqual(frames.last_image, ['https://media.invalid/last.png']);
+  const sd25 = plugin.buildSubmitRequest(context({ prompt: undefined, input: { prompt: 'morph', media: [{ type: 'first_frame', url: 'https://media.invalid/first.png' }] }, parameters: { duration: 10, ratio: '16:9', resolution: '1080P' } }, 'Seedance2.5-N16')).body;
+  assert.equal(sd25.model, 'sd_2.5_discount_v1');
+  assert.equal(sd25.aspect_ratio, 'adaptive');
+  assert.equal(sd25.resolution, '1080p');
+  // decodeRequest validates the same envelope before the task is stored.
+  const decoded = plugin.protocols.openai_video.decodeRequest({ model: 'Seedance2.0-mini-N16', body: { kind: 'json', value: { model: 'Seedance2.0-mini-N16', ...envelope } } });
+  assert.equal(decoded.kind, 'submit');
+  assert.deepEqual(plugin.buildSubmitRequest({ ...context(), requestBody: decoded.requestBody }).body.reference_videos, ['https://media.invalid/video.mp4']);
+  // Rejections stay in force before any paid submission.
+  const legacy = (input, parameters) => ({ prompt: undefined, input, parameters });
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ media: [] }, {}))), /提示词不能为空/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x', media: [{ type: 'poster', url: 'https://media.invalid/a.png' }] }, {}))), /不支持的素材类型/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x', media: [{ type: 'reference_image', url: 'data:image/png;base64,AAAA' }] }, {}))), /HTTPS公开链接/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { seed: 7 }))), /不支持的parameters字段/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { duration: 99 }))), /生成时长超出/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { resolution: '4K' }))), /不支持所选分辨率/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x', media: [{ type: 'first_frame', url: 'https://media.invalid/a.png' }, { type: 'last_frame', url: 'https://media.invalid/b.png' }, { type: 'reference_image', url: 'https://media.invalid/c.png' }] }, {}))), /不能混用/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x', media: [{ type: 'last_frame', url: 'https://media.invalid/b.png' }] }, {}))), /必须连接首帧/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x', media: [{ type: 'reference_voice', url: 'https://media.invalid/a.mp3' }] }, {}))), /参考音频必须搭配/);
+  assert.throws(() => plugin.buildSubmitRequest(context({ input: { prompt: 'x' }, parameters: {} })), /平铺字段混用/);
+  assert.throws(() => plugin.buildSubmitRequest(context({ prompt: undefined, input: { prompt: 'x' } })), /不支持的生成参数：input/);
+  assert.throws(() => plugin.buildSubmitRequest(context({ prompt: undefined, parameters: { duration: 5 } })), /不支持的生成参数：parameters/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { watermark: 'yes' }))), /watermark必须是布尔值/);
+  assert.throws(() => plugin.buildSubmitRequest(context(legacy({ prompt: 'x' }, { watermark: true }))), /不支持自定义水印/);
 });

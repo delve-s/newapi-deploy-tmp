@@ -17,7 +17,7 @@ function examples(resolutions) {
   return result;
 }
 export const meta = {
-  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.1.3',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
+  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.2.0',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
   description:{en:'Seedance video generation with an approved media library',zh:'Seedance视频生成与素材库审核'},
   fetchMode:'per_task',upstreams:['vendor'],protocols:['openai_video'],models:Object.keys(specifications),
   usageSchema:schema(['480p','720p','1080p']),usageExamples:examples(['480p','720p','1080p']),
@@ -44,9 +44,39 @@ function mediaURL(value) {
   if(host==='localhost' || host.startsWith('[') || /^\d+(?:\.\d+){3}(?::\d+)?$/.test(host))throw new Error('素材必须使用公开域名链接');
   return value;
 }
+// Canvas's built-in "newapi-channel-1" (NewAPI media task) protocol wraps the prompt, media and
+// settings in input/parameters. Unwrap that envelope onto this adapter's flat contract first, so
+// the same model limits, keyframe rules, material checks and billing apply to catalog channels.
+function unwrapLegacyEnvelope(r) {
+  // Only the complete envelope is unwrapped; a stray input or parameters key stays rejected by the whitelist.
+  if(r.input===undefined||r.parameters===undefined)return r;
+  if(!r.input||typeof r.input!=='object'||Array.isArray(r.input)||!r.parameters||typeof r.parameters!=='object'||Array.isArray(r.parameters))throw new Error('input与parameters必须是JSON对象');
+  if(['prompt','content','duration','seconds','resolution','ratio','aspect_ratio','images','videos','audios','reference_images','reference_videos','reference_audios','first_image','last_image'].some(k=>r[k]!==undefined))throw new Error('input/parameters信封不能与平铺字段混用');
+  for(const key of Object.keys(r.input))if(!['prompt','media'].includes(key))throw new Error('不支持的input字段：'+key);
+  for(const key of Object.keys(r.parameters))if(!['resolution','ratio','duration','watermark'].includes(key))throw new Error('不支持的parameters字段：'+key);
+  const out={...r};delete out.input;delete out.parameters;
+  out.prompt=r.input.prompt;
+  const roles={reference_image:['images','reference'],first_frame:['first_image','first_frame'],last_frame:['last_image','last_frame'],reference_video:['videos','reference'],reference_voice:['audios','reference'],reference_audio:['audios','reference']};
+  if(r.input.media!==undefined) {
+    if(!Array.isArray(r.input.media))throw new Error('input.media必须是数组');
+    for(const item of r.input.media) {
+      const role=item&&typeof item==='object'&&!Array.isArray(item)&&Object.prototype.hasOwnProperty.call(roles,item.type)?roles[item.type]:undefined;
+      if(!role)throw new Error('不支持的素材类型：'+String(item&&item.type));
+      (out[role[0]]||(out[role[0]]=[])).push(item.url);
+    }
+  }
+  // Same rule as the flat contract: the channel has no watermark option, so an explicit request is refused.
+  if(r.parameters.watermark!==undefined&&typeof r.parameters.watermark!=='boolean')throw new Error('watermark必须是布尔值');
+  if(r.parameters.watermark===true)throw new Error('当前渠道不支持自定义水印');
+  if(r.parameters.resolution!==undefined)out.resolution=r.parameters.resolution;
+  if(r.parameters.ratio!==undefined)out.ratio=r.parameters.ratio;
+  if(r.parameters.duration!==undefined)out.duration=r.parameters.duration;
+  return out;
+}
 function normalize(ctx) {
-  const spec=specOf(ctx),r=ctx.requestBody;
+  const spec=specOf(ctx);let r=ctx.requestBody;
   if(!r || typeof r!=='object' || Array.isArray(r))throw new Error('请使用JSON提交生成参数');
+  r=unwrapLegacyEnvelope(r);
   const allowed=['model','prompt','content','duration','seconds','resolution','ratio','aspect_ratio','images','videos','audios','reference_images','reference_videos','reference_audios','first_image','last_image','generate_audio','return_last_frame','seed','watermark','n','output_format','omni_reference_task_type'];
   for(const key of Object.keys(r))if(!allowed.includes(key) && r[key]!==undefined)throw new Error('不支持的生成参数：'+key);
   const raw=r.duration===undefined?(r.seconds===undefined?5:r.seconds):r.duration;
