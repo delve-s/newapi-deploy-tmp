@@ -17,7 +17,7 @@ function examples(resolutions) {
   return result;
 }
 export const meta = {
-  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.2.0',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
+  apiVersion:1,key:'n16-video',name:'N16 Seedance',version:'1.2.1',author:{name:'DelveSoul'},requiredCapabilities:['task-billing-hold@1'],
   description:{en:'Seedance video generation with an approved media library',zh:'Seedance视频生成与素材库审核'},
   fetchMode:'per_task',upstreams:['vendor'],protocols:['openai_video'],models:Object.keys(specifications),
   usageSchema:schema(['480p','720p','1080p']),usageExamples:examples(['480p','720p','1080p']),
@@ -53,21 +53,25 @@ function unwrapLegacyEnvelope(r) {
   if(!r.input||typeof r.input!=='object'||Array.isArray(r.input)||!r.parameters||typeof r.parameters!=='object'||Array.isArray(r.parameters))throw new Error('input与parameters必须是JSON对象');
   if(['prompt','content','duration','seconds','resolution','ratio','aspect_ratio','images','videos','audios','reference_images','reference_videos','reference_audios','first_image','last_image'].some(k=>r[k]!==undefined))throw new Error('input/parameters信封不能与平铺字段混用');
   for(const key of Object.keys(r.input))if(!['prompt','media'].includes(key))throw new Error('不支持的input字段：'+key);
-  for(const key of Object.keys(r.parameters))if(!['resolution','ratio','duration','watermark'].includes(key))throw new Error('不支持的parameters字段：'+key);
+  for(const key of Object.keys(r.parameters))if(!['resolution','ratio','duration','watermark','prompt_extend','generate_audio'].includes(key))throw new Error('不支持的parameters字段：'+key);
   const out={...r};delete out.input;delete out.parameters;
   out.prompt=r.input.prompt;
   const roles={reference_image:['images','reference'],first_frame:['first_image','first_frame'],last_frame:['last_image','last_frame'],reference_video:['videos','reference'],reference_voice:['audios','reference'],reference_audio:['audios','reference']};
   if(r.input.media!==undefined) {
     if(!Array.isArray(r.input.media))throw new Error('input.media必须是数组');
     for(const item of r.input.media) {
-      const role=item&&typeof item==='object'&&!Array.isArray(item)&&Object.prototype.hasOwnProperty.call(roles,item.type)?roles[item.type]:undefined;
+      const kind=item&&typeof item==='object'&&!Array.isArray(item)&&typeof item.type==='string'?item.type.replace(/-/g,'_'):'';
+      const role=Object.prototype.hasOwnProperty.call(roles,kind)?roles[kind]:undefined;
       if(!role)throw new Error('不支持的素材类型：'+String(item&&item.type));
       (out[role[0]]||(out[role[0]]=[])).push(item.url);
     }
   }
+  const flag=name=>{const v=r.parameters[name];if(v!==undefined&&v!==null&&typeof v!=='boolean')throw new Error(name+'必须是布尔值');return v;};
   // Same rule as the flat contract: the channel has no watermark option, so an explicit request is refused.
-  if(r.parameters.watermark!==undefined&&typeof r.parameters.watermark!=='boolean')throw new Error('watermark必须是布尔值');
-  if(r.parameters.watermark===true)throw new Error('当前渠道不支持自定义水印');
+  if(flag('watermark')===true)throw new Error('当前渠道不支持自定义水印');
+  // The canvas always sends prompt_extend; this channel has no prompt rewriting option.
+  if(flag('prompt_extend')===true)throw new Error('提示词智能扩写（prompt_extend）当前渠道暂不支持，请关闭后重试');
+  if(r.parameters.generate_audio!==undefined&&r.parameters.generate_audio!==null)out.generate_audio=r.parameters.generate_audio;
   if(r.parameters.resolution!==undefined)out.resolution=r.parameters.resolution;
   if(r.parameters.ratio!==undefined)out.ratio=r.parameters.ratio;
   if(r.parameters.duration!==undefined)out.duration=r.parameters.duration;
