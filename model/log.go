@@ -141,7 +141,12 @@ func formatUserLog(log *Log) {
 		if common.Unmarshal(values["status_code"], &status) == nil && status >= 100 && status <= 599 {
 			other.SetPublic("status_code", status)
 		}
-		log.Content = other.setContent([]*common.Message{common.NewMessage("Request failed")})
+		// Only gateway-owned quota refusals carry a user-safe reason; everything else stays hidden.
+		if summary := userSafeErrorSummary(log.Content); summary != nil {
+			log.Content = other.setContent([]*common.Message{summary})
+		} else {
+			log.Content = other.setContent([]*common.Message{common.NewMessage("Request failed")})
+		}
 		log.Other = other.JSONString()
 		return
 	}
