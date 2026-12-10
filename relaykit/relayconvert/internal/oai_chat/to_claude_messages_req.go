@@ -111,6 +111,9 @@ func OpenAIChatRequestToClaudeMessages(c context.Context, info convmeta.Meta, te
 			claudeRequest.MaxTokens = &value
 		}
 	}
+	if err := sharedclaude.ApplyStructuredOutput(&claudeRequest, textRequest.ResponseFormat); err != nil {
+		return nil, reasoning.AsClientError(err)
+	}
 
 	claudeRequest.StopSequences = parseClaudeStopSequences(textRequest.Stop)
 

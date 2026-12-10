@@ -73,6 +73,13 @@ func OpenAIResponsesRequestToClaudeMessages(c context.Context, info convmeta.Met
 			claudeRequest.MaxTokens = &value
 		}
 	}
+	responseFormat, err := RequestTextToChatResponseFormat(req.Text)
+	if err != nil {
+		return nil, reasoning.AsClientError(err)
+	}
+	if err := sharedclaude.ApplyStructuredOutput(claudeRequest, responseFormat); err != nil {
+		return nil, reasoning.AsClientError(err)
+	}
 
 	systemMessages := make([]dto.ClaudeMediaMessage, 0)
 	if RawJSONPresent(req.Instructions) {
