@@ -21,9 +21,8 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// Object storage is opt-in per client request: only callers that explicitly ask
-// for response_format=url get stored links. Everything else keeps the original
-// base64 response, so existing clients and the canvas are unchanged.
+// Object storage replaces b64_json image payloads with public links whenever
+// it is configured. Callers receive URLs without changing any request fields.
 const (
 	imageResponseURLContextKey = "image_response_url_requested"
 	imageStorageURLsContextKey = "image_storage_urls"
@@ -109,7 +108,7 @@ func MarkImageResponseURLRequested(c *gin.Context) {
 // object storage and replaces them with public URLs. Any failure keeps the
 // original payload so the client always receives a usable response.
 func RewriteOpenAIImageResponseWithURLs(c *gin.Context, body []byte) []byte {
-	if !imageObjectStorage.enabled || c == nil || !c.GetBool(imageResponseURLContextKey) {
+	if !imageObjectStorage.enabled || c == nil {
 		return body
 	}
 	var response map[string]any

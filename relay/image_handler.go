@@ -38,9 +38,6 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	if !ok {
 		return types.NewErrorWithStatusCode(fmt.Errorf("invalid request type, expected dto.ImageRequest, got %T", info.Request), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
-	if strings.EqualFold(imageReq.ResponseFormat, "url") {
-		service.MarkImageResponseURLRequested(c)
-	}
 
 	request, err := common.DeepCopy(imageReq)
 	if err != nil {

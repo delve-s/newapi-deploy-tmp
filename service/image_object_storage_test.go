@@ -91,9 +91,12 @@ func TestRewriteOpenAIImageResponseWithURLs(t *testing.T) {
 	assert.Contains(t, urls[0], "request-image-1-0")
 }
 
-func TestRewriteOpenAIImageResponseSkipsWithoutURLRequest(t *testing.T) {
+func TestRewriteOpenAIImageResponseSkipsWhenDisabled(t *testing.T) {
 	putter := &fakeObjectPutter{}
+	previous := imageObjectStorage
 	setupImageObjectStorage(t, putter)
+	imageObjectStorage.enabled = false
+	t.Cleanup(func() { imageObjectStorage = previous })
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	body := []byte(`{"data":[{"b64_json":"aGVsbG8="}]}`)
 
