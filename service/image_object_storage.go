@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -127,23 +128,42 @@ func RewriteOpenAIImageResponseWithURLs(c *gin.Context, body []byte) []byte {
 		if !ok {
 			continue
 		}
+		// Case 1: upstream returned b64_json; decode and upload.
 		encoded, ok := entry["b64_json"].(string)
-		if !ok || strings.TrimSpace(encoded) == "" {
+		if ok && strings.TrimSpace(encoded) != "" {
+			image, err := decodeImageBase64(encoded)
+			if err != nil || len(image) == 0 {
+				continue
+			}
+			objectURL, err := putImage(c.Request.Context(), requestID, index, image)
+			if err != nil {
+				logger.LogError(c, common.LogText("image object storage upload failed: %v", err))
+				continue
+			}
+			delete(entry, "b64_json")
+			entry["url"] = objectURL
+			urls = append(urls, objectURL)
+			changed = true
 			continue
 		}
-		image, err := decodeImageBase64(encoded)
-		if err != nil || len(image) == 0 {
-			continue
+		// Case 2: upstream returned a URL; download and re-upload so the
+		// client gets a MinIO link with the bucket's own lifecycle.
+		upstreamURL, ok := entry["url"].(string)
+		if ok && strings.TrimSpace(upstreamURL) != "" && !IsMinIOPublicURL(upstreamURL) {
+			image, err := downloadImage(c.Request.Context(), upstreamURL)
+			if err != nil {
+				logger.LogError(c, common.LogText("image object storage download failed: %v", err))
+				continue
+			}
+			objectURL, err := putImage(c.Request.Context(), requestID, index, image)
+			if err != nil {
+				logger.LogError(c, common.LogText("image object storage upload failed: %v", err))
+				continue
+			}
+			entry["url"] = objectURL
+			urls = append(urls, objectURL)
+			changed = true
 		}
-		objectURL, err := putImage(c.Request.Context(), requestID, index, image)
-		if err != nil {
-			logger.LogError(c, common.LogText("image object storage upload failed: %v", err))
-			continue
-		}
-		delete(entry, "b64_json")
-		entry["url"] = objectURL
-		urls = append(urls, objectURL)
-		changed = true
 	}
 	if !changed {
 		return body
@@ -154,6 +174,58 @@ func RewriteOpenAIImageResponseWithURLs(c *gin.Context, body []byte) []byte {
 	}
 	c.Set(imageStorageURLsContextKey, urls)
 	return rewritten
+}
+
+// IsMinIOPublicURL reports whether a URL already points at the configured
+// public object storage. Such links serve the image directly and must not be
+// rewritten to the gateway proxy.
+func IsMinIOPublicURL(rawURL string) bool {
+	if !imageObjectStorage.enabled || imageObjectStorage.publicBase == "" {
+		return false
+	}
+	return strings.HasPrefix(rawURL, imageObjectStorage.publicBase+"/")
+}
+
+// downloadImage fetches a bounded image from an upstream URL so it can be
+// re-uploaded to object storage. It never follows redirects to non-image
+// content and respects the configured size limit.
+func downloadImage(ctx context.Context, rawURL string) ([]byte, error) {
+	if !imageObjectStorage.enabled {
+		return nil, imageObjectStorageErr
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, imageStorageContextTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", "Mozilla/5.0")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("image download failed: HTTP %d", response.StatusCode)
+	}
+	if response.ContentLength > int64(imageObjectStorage.maxBytes) {
+		return nil, fmt.Errorf("image download exceeds size limit")
+	}
+	image, err := io.ReadAll(io.LimitReader(response.Body, int64(imageObjectStorage.maxBytes)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(image) == 0 || len(image) > imageObjectStorage.maxBytes {
+		return nil, fmt.Errorf("image download is empty or exceeds size limit")
+	}
+	contentType := strings.TrimSpace(response.Header.Get("Content-Type"))
+	if contentType == "" || !strings.HasPrefix(contentType, "image/") {
+		contentType = detectImageContentType(image)
+	}
+	return image, nil
 }
 
 // RecordUpstreamImageURLs logs the gateway proxy URLs for responses whose

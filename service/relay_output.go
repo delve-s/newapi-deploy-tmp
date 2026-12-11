@@ -198,6 +198,11 @@ func projectRelayImageURL(c *gin.Context, image map[string]json.RawMessage) erro
 	if common.Unmarshal(image["url"], &raw) != nil || raw == "" || strings.HasPrefix(raw, "data:image/") {
 		return nil
 	}
+	// MinIO public links already serve the image directly; the gateway proxy
+	// would only add indirection and overwrite the intended short-lived URL.
+	if IsMinIOPublicURL(raw) {
+		return nil
+	}
 	proxyURL, err := BuildRelayImageURL(raw, common.GetContextKeyInt(c, constant.ContextKeyChannelId))
 	if err != nil {
 		return err

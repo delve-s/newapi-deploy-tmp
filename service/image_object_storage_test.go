@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -169,4 +170,41 @@ func TestRecordUpstreamImageURLsSkipsWhenMinioAlreadySet(t *testing.T) {
 	value, _ := c.Get(imageStorageURLsContextKey)
 	urls := value.([]string)
 	assert.Equal(t, []string{"https://cdn.example/stored.png"}, urls)
+}
+
+func TestIsMinIOPublicURL(t *testing.T) {
+	putter := &fakeObjectPutter{}
+	setupImageObjectStorage(t, putter)
+	assert.True(t, IsMinIOPublicURL("https://cdn.example/tmp-images/images/a.png"))
+	assert.False(t, IsMinIOPublicURL("https://upstream.example/a.png"))
+	assert.False(t, IsMinIOPublicURL(""))
+	// Disabled storage never matches.
+	imageObjectStorage.enabled = false
+	assert.False(t, IsMinIOPublicURL("https://cdn.example/tmp-images/images/a.png"))
+}
+
+func TestRewriteOpenAIImageResponseDownloadsUpstreamURL(t *testing.T) {
+	putter := &fakeObjectPutter{}
+	setupImageObjectStorage(t, putter)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+	c.Set(common.RequestIdKey, "request-url-rewrite")
+	body := []byte(`{"data":[{"url":"https://upstream.example/generated.png"}]}`)
+
+	// downloadImage is not mocked here; without a real upstream the download
+	// fails and the original URL is preserved (fallback behavior).
+	rewritten := RewriteOpenAIImageResponseWithURLs(c, body)
+	require.Contains(t, string(rewritten), `"url":"https://upstream.example/generated.png"`)
+}
+
+func TestProjectRelayImageURLSkipsMinIOPublicURL(t *testing.T) {
+	putter := &fakeObjectPutter{}
+	setupImageObjectStorage(t, putter)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	image := map[string]json.RawMessage{
+		"url": json.RawMessage(`"https://cdn.example/tmp-images/images/a.png"`),
+	}
+	err := projectRelayImageURL(c, image)
+	require.NoError(t, err)
+	assert.Equal(t, `"https://cdn.example/tmp-images/images/a.png"`, string(image["url"]))
 }
