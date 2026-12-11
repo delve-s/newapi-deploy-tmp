@@ -145,6 +145,9 @@ type TaskPrivateData struct {
 	// failed task. It only changes the model-square sample; the task outcome,
 	// fail reason and billing that the user sees are untouched.
 	Metric *TaskMetricStatus `json:"metric,omitempty"`
+	// PublicError records an administrator-approved failure message for the
+	// user-facing projections of one failed task. Diagnostics never change.
+	PublicError *TaskPublicError `json:"public_error,omitempty"`
 }
 
 const (
@@ -156,6 +159,25 @@ const (
 
 type TaskMetricStatus struct {
 	Status    string `json:"status"`
+	Reason    string `json:"reason,omitempty"`
+	Operator  string `json:"operator,omitempty"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+const (
+	// TaskPublicErrorDefault restores the neutral public failure message.
+	TaskPublicErrorDefault = "default"
+	// TaskPublicErrorUpstream exposes the stored failure reason after validation.
+	TaskPublicErrorUpstream = "upstream"
+	// TaskPublicErrorCustom shows an administrator-written message.
+	TaskPublicErrorCustom = "custom"
+)
+
+// TaskPublicError is an administrator's per-task override of the user-visible
+// failure message. Stored diagnostics and the audit trail stay unchanged.
+type TaskPublicError struct {
+	Mode      string `json:"mode"`
+	Message   string `json:"message,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 	Operator  string `json:"operator,omitempty"`
 	UpdatedAt int64  `json:"updated_at"`
@@ -263,7 +285,7 @@ func (p TaskPrivateData) Value() (driver.Value, error) {
 		p.Execution == nil && p.BillingSource == "" && p.SubscriptionId == 0 &&
 		p.TokenId == 0 && p.NodeName == "" && p.BillingContext == nil &&
 		!p.ResponsesBackground && len(p.PluginState) == 0 && p.PollFailures == 0 &&
-		!p.ResultDiscarded && p.RequestPlugins == nil && p.Metric == nil {
+		!p.ResultDiscarded && p.RequestPlugins == nil && p.Metric == nil && p.PublicError == nil {
 		return nil, nil
 	}
 	// 同 Properties.Value:string 避免 PG simple protocol 的 bytea 编码。

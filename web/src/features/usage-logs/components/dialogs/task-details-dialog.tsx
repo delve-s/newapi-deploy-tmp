@@ -33,7 +33,7 @@ import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
-import { updateTaskMetricStatus } from '../../api'
+import { updateTaskMetricStatus, updateTaskPublicError } from '../../api'
 import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
 import {
   resolveTaskDetailAccess,
@@ -170,6 +170,154 @@ function TaskMetricStatusSection(props: { log: TaskLog }) {
         <span className='text-muted-foreground text-xs'>
           {t(
             'Only changes the model-square success rate. The user still sees this task as failed.'
+          )}
+        </span>
+      </div>
+    </DetailSection>
+  )
+}
+
+function publicErrorModeLabel(
+  t: (key: string) => string,
+  mode?: string
+): string {
+  if (mode === 'upstream') return t('Expose stored reason')
+  if (mode === 'custom') return t('Custom message')
+  return t('Neutral default')
+}
+// Administrators choose the failure message this task's owner sees. The
+// default interception stays unchanged; the server re-checks every exposed
+// message for addresses and credentials, and records the decision.
+function TaskPublicErrorSection(props: { log: TaskLog }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const admin = props.log.admin_info
+  const [mode, setMode] = useState<'default' | 'upstream' | 'custom'>(
+    admin?.public_error_mode || 'default'
+  )
+  const [message, setMessage] = useState(admin?.public_error_message || '')
+  const [reason, setReason] = useState('')
+  const [pending, setPending] = useState(false)
+  const modes: Array<{ value: 'default' | 'upstream' | 'custom'; label: string }> = [
+    { value: 'default', label: t('Neutral default') },
+    { value: 'upstream', label: t('Expose stored reason') },
+    { value: 'custom', label: t('Custom message') }
+  ]
+
+  const submit = async () => {
+    setPending(true)
+    try {
+      await updateTaskPublicError(
+        props.log.task_id,
+        mode,
+        mode === 'custom' ? message.trim() : '',
+        reason.trim()
+      )
+      toast.success(t('Saved the user-visible failure message'))
+      setReason('')
+      await queryClient.invalidateQueries({ queryKey: ['logs'] })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <DetailSection
+      label={t('User-visible failure message')}
+      icon={
+        <HugeiconsIcon
+          icon={Shield01Icon}
+          className='size-3.5 text-cyan-500'
+          strokeWidth={2}
+        />
+      }
+    >
+      {admin?.public_error_mode ? (
+        <>
+          <DetailRow
+            label={t('Current mode')}
+            value={publicErrorModeLabel(t, admin.public_error_mode)}
+          />
+          <DetailRow
+            label={t('Current message')}
+            value={admin.public_error_message || '-'}
+          />
+          {admin.public_error_reason ? (
+            <DetailRow label={t('Reason')} value={admin.public_error_reason} />
+          ) : null}
+          {admin.public_error_operator && admin.public_error_updated_at ? (
+            <DetailRow
+              label={t('Operator')}
+              value={`${admin.public_error_operator} · ${formatTaskTimestamp(admin.public_error_updated_at)}`}
+            />
+          ) : null}
+        </>
+      ) : null}
+      <div className='flex flex-wrap gap-2'>
+        {modes.map((item) => (
+          <Button
+            key={item.value}
+            type='button'
+            size='sm'
+            variant={mode === item.value ? 'default' : 'outline'}
+            onClick={() => setMode(item.value)}
+          >
+            {item.label}
+          </Button>
+        ))}
+      </div>
+      {mode === 'upstream' ? (
+        <div className='text-muted-foreground space-y-1 text-xs'>
+          <p>
+            {t(
+              'The stored reason is re-checked for addresses and credentials before the user sees it.'
+            )}
+          </p>
+          {props.log.fail_reason ? (
+            <p className='bg-muted/60 rounded-md p-2 break-all'>
+              {props.log.fail_reason}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {mode === 'custom' ? (
+        <Textarea
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          rows={3}
+          maxLength={500}
+          placeholder={t(
+            'Custom message shown to the user (required, 2-500 characters)'
+          )}
+        />
+      ) : null}
+      <Textarea
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        rows={2}
+        maxLength={200}
+        placeholder={t(
+          'Describe why this message is safe to show (required, 2-200 characters)'
+        )}
+      />
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button
+          type='button'
+          size='sm'
+          disabled={
+            pending ||
+            reason.trim().length < 2 ||
+            (mode === 'custom' && message.trim().length < 2)
+          }
+          onClick={submit}
+        >
+          {t('Save user-visible message')}
+        </Button>
+        <span className='text-muted-foreground text-xs'>
+          {t(
+            'Only changes the failure message this task owner sees. Diagnostics, status and billing are unchanged.'
           )}
         </span>
       </div>
@@ -356,6 +504,10 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
 
         {props.isAdmin && props.log.status === 'FAILURE' ? (
           <TaskMetricStatusSection log={props.log} />
+        ) : null}
+
+        {props.isAdmin && props.log.status === 'FAILURE' ? (
+          <TaskPublicErrorSection log={props.log} />
         ) : null}
 
         {props.isRoot && props.log.root_info ? (

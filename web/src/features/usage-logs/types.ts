@@ -444,6 +444,12 @@ export interface TaskLog {
     metric_reason?: string
     metric_operator?: string
     metric_updated_at?: number
+    // Administrator-approved failure message shown to the task owner.
+    public_error_mode?: 'default' | 'upstream' | 'custom'
+    public_error_message?: string
+    public_error_reason?: string
+    public_error_operator?: string
+    public_error_updated_at?: number
   }
   root_info?: {
     task_plugin?: TaskPluginRuntimeInfo

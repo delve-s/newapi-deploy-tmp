@@ -80,6 +80,21 @@ export async function updateTaskMetricStatus(
   return response.data.data
 }
 
+// Administrators choose the failure message a task owner sees. The default
+// interception is unchanged unless one failed task is explicitly overridden.
+export async function updateTaskPublicError(
+  taskId: string,
+  mode: 'default' | 'upstream' | 'custom',
+  message: string,
+  reason: string
+): Promise<{ task_id: string; public_error: { mode: string; message?: string } }> {
+  const response = await api.put(
+    `/api/task/${encodeURIComponent(taskId)}/public-error`,
+    { mode, message, reason }
+  )
+  if (!response.data.success) throw createServerError(response.data)
+  return response.data.data
+}
 // ============================================================================
 // Generic API Helpers
 // ============================================================================

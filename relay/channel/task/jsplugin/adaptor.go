@@ -1072,6 +1072,17 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	} else {
 		delete(rendered, "completed_at")
 	}
+	// An administrator-approved public message replaces only the failure text.
+	// The plugin's error code and every other lifecycle field stay as rendered.
+	if task.Status == model.TaskStatusFailure {
+		if message := model.TaskPublicFailMessage(task); message != "" {
+			if failure, ok := rendered["error"].(map[string]any); ok {
+				failure["message"] = message
+			} else {
+				rendered["error"] = map[string]any{"code": "video_generation_failed", "message": message}
+			}
+		}
+	}
 	return common.Marshal(rendered)
 }
 

@@ -89,6 +89,13 @@ type TaskAdminInfo struct {
 	MetricReason    string `json:"metric_reason,omitempty"`
 	MetricOperator  string `json:"metric_operator,omitempty"`
 	MetricUpdatedAt int64  `json:"metric_updated_at,omitempty"`
+	// PublicErrorMode is the administrator's user-visible failure-message
+	// override: "upstream" or "custom"; empty means the neutral default.
+	PublicErrorMode      string `json:"public_error_mode,omitempty"`
+	PublicErrorMessage   string `json:"public_error_message,omitempty"`
+	PublicErrorReason    string `json:"public_error_reason,omitempty"`
+	PublicErrorOperator  string `json:"public_error_operator,omitempty"`
+	PublicErrorUpdatedAt int64  `json:"public_error_updated_at,omitempty"`
 }
 
 type TaskRootInfo struct {

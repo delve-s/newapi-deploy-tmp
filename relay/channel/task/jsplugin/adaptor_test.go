@@ -1272,6 +1272,29 @@ func TestTaskAdaptorPreservesOpenAIVideoFailureSlotsAndOwnsLifecycle(t *testing.
 	assert.JSONEq(t, `{"id":"task_public","object":"video","model":"origin-model","status":"failed","progress":0,"created_at":10,"error":{"message":"provider rejected request","code":"provider_error"}}`, string(rendered))
 }
 
+func TestTaskAdaptorAppliesApprovedPublicFailureMessage(t *testing.T) {
+	source := strings.Replace(mockPlugin, `render: function(ctx, task) { return {id: task.task_id, status: "completed"}; }`, `render: function() { return {id:"provider", status:"completed", error:{code:"provider_error",message:"provider rejected request"}}; }`, 1)
+	plugin, err := pluginruntime.NewRegistry().Register(source, pluginruntime.Options{})
+	require.NoError(t, err)
+	adaptor := New(plugin)
+	task := &model.Task{
+		TaskID:     "task_public",
+		Status:     model.TaskStatusFailure,
+		FailReason: "provider secret",
+		CreatedAt:  10,
+		Properties: model.Properties{OriginModelName: "origin-model"},
+		PrivateData: model.TaskPrivateData{PublicError: &model.TaskPublicError{
+			Mode:    model.TaskPublicErrorCustom,
+			Message: "第1张参考图不符合当前模型规范，请更换后重试。",
+		}},
+	}
+
+	rendered, err := adaptor.ConvertToOpenAIVideo(task)
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"task_public","object":"video","model":"origin-model","status":"failed","progress":0,"created_at":10,"error":{"code":"provider_error","message":"第1张参考图不符合当前模型规范，请更换后重试。"}}`, string(rendered))
+}
+
 func TestTaskAdaptorBoundsNativeUsageBeforeQuotaCalculation(t *testing.T) {
 	source := `
 export const meta = {

@@ -556,7 +556,14 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int) []*dto.TaskD
 				adminInfo.MetricOperator = metric.Operator
 				adminInfo.MetricUpdatedAt = metric.UpdatedAt
 			}
-			if adminInfo.RequestID != "" || adminInfo.RequestPath != "" || adminInfo.TaskPlugin != nil || adminInfo.MetricStatus != "" {
+			if publicError := task.PrivateData.PublicError; publicError != nil {
+				adminInfo.PublicErrorMode = publicError.Mode
+				adminInfo.PublicErrorMessage = publicError.Message
+				adminInfo.PublicErrorReason = publicError.Reason
+				adminInfo.PublicErrorOperator = publicError.Operator
+				adminInfo.PublicErrorUpdatedAt = publicError.UpdatedAt
+			}
+			if adminInfo.RequestID != "" || adminInfo.RequestPath != "" || adminInfo.TaskPlugin != nil || adminInfo.MetricStatus != "" || adminInfo.PublicErrorMode != "" {
 				item.AdminInfo = adminInfo
 			}
 		}

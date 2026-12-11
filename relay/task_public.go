@@ -45,6 +45,9 @@ func PublicTaskModel2Dto(task *model.Task) *dto.TaskDto {
 	}
 	if task.Status == model.TaskStatusFailure {
 		view.FailReason = "Task failed"
+		if message := model.TaskPublicFailMessage(task); message != "" {
+			view.FailReason = message
+		}
 	}
 	if IsVideoTask(task) && task.Status == model.TaskStatusSuccess && task.ResultRetrievable() {
 		view.ResultURL = taskcommon.BuildProxyURL(url.PathEscape(task.TaskID))

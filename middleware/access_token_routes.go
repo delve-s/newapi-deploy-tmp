@@ -273,6 +273,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/task":                        accessTokenScopeRule("log:read"),
 	"GET /api/task/:task_id/artifacts":     accessTokenScopeRule("usage:read"),
 	"PUT /api/task/:task_id/metric-status": accessTokenScopeRule("ops:write"),
+	"PUT /api/task/:task_id/public-error":  accessTokenScopeRule("ops:write"),
 
 	// router/api-router.go: /api/vendors, /api/models (admin)
 	"POST /api/vendors/operations/preview":  accessTokenScopeRule("model:read"),
