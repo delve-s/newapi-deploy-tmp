@@ -136,3 +136,37 @@ func TestPutImageRejectsOversizedPayload(t *testing.T) {
 	assert.Contains(t, err.Error(), "size limit")
 	assert.Zero(t, putter.called)
 }
+
+func TestRecordUpstreamImageURLs(t *testing.T) {
+	putter := &fakeObjectPutter{}
+	setupImageObjectStorage(t, putter)
+	previousBuilder := buildImageProxyURL
+	buildImageProxyURL = func(rawURL string, channelID int) (string, error) {
+		return "https://gateway.example/proxy/" + rawURL[len("https://"):], nil
+	}
+	t.Cleanup(func() { buildImageProxyURL = previousBuilder })
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	body := []byte(`{"data":[{"url":"https://upstream.example/a.png"},{"b64_json":"aGVsbG8="}]}`)
+
+	RecordUpstreamImageURLs(c, body, 42)
+
+	value, exists := c.Get(imageStorageURLsContextKey)
+	require.True(t, exists)
+	urls := value.([]string)
+	require.Len(t, urls, 1)
+	assert.Equal(t, "https://gateway.example/proxy/upstream.example/a.png", urls[0])
+}
+
+func TestRecordUpstreamImageURLsSkipsWhenMinioAlreadySet(t *testing.T) {
+	putter := &fakeObjectPutter{}
+	setupImageObjectStorage(t, putter)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Set(imageStorageURLsContextKey, []string{"https://cdn.example/stored.png"})
+	body := []byte(`{"data":[{"url":"https://upstream.example/a.png"}]}`)
+
+	RecordUpstreamImageURLs(c, body, 42)
+
+	value, _ := c.Get(imageStorageURLsContextKey)
+	urls := value.([]string)
+	assert.Equal(t, []string{"https://cdn.example/stored.png"}, urls)
+}

@@ -156,6 +156,43 @@ func RewriteOpenAIImageResponseWithURLs(c *gin.Context, body []byte) []byte {
 	return rewritten
 }
 
+// RecordUpstreamImageURLs logs the gateway proxy URLs for responses whose
+// upstream already returned links. The client receives the same proxy URLs
+// through PublicRelayPayload; this only makes them visible to administrators.
+var buildImageProxyURL = BuildRelayImageURL
+
+func RecordUpstreamImageURLs(c *gin.Context, body []byte, channelID int) {
+	if c == nil {
+		return
+	}
+	// MinIO rewrite already produced public links for this request.
+	if _, exists := c.Get(imageStorageURLsContextKey); exists {
+		return
+	}
+	var response struct {
+		Data []struct {
+			URL string `json:"url"`
+		} `json:"data"`
+	}
+	if err := common.Unmarshal(body, &response); err != nil {
+		return
+	}
+	urls := make([]string, 0, len(response.Data))
+	for _, item := range response.Data {
+		if strings.TrimSpace(item.URL) == "" {
+			continue
+		}
+		proxyURL, err := buildImageProxyURL(item.URL, channelID)
+		if err != nil {
+			continue
+		}
+		urls = append(urls, proxyURL)
+	}
+	if len(urls) > 0 {
+		c.Set(imageStorageURLsContextKey, urls)
+	}
+}
+
 // AppendImageStorageURLs records the public links produced for one request in
 // its consume log. The links remain useful until the bucket lifecycle expires
 // the objects; no credentials are stored.

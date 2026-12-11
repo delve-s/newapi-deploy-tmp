@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -42,6 +43,7 @@ func OpenaiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 
 	info.UpdateImageCount(openaiImageResponseCount(responseBody))
 	responseBody = service.RewriteOpenAIImageResponseWithURLs(c, responseBody)
+	service.RecordUpstreamImageURLs(c, responseBody, common.GetContextKeyInt(c, constant.ContextKeyChannelId))
 
 	// 写入新的 response body
 	if err := service.IOCopyBytesGracefully(c, resp, responseBody); err != nil {
