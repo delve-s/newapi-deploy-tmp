@@ -6538,6 +6538,7 @@
     "Only changes the model-square success rate. The user still sees this task as failed.": "只影响模型广场的成功率，用户看到的任务状态不变。",
     "User-visible failure message": "用户可见的失败信息",
     "User parameter issue": "User parameter issue",
+    "Generated image links": "Generated image links",
     "Current mode": "当前模式",
     "Current message": "当前文案",
     "Neutral default": "默认中性文案",

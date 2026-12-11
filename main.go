@@ -421,6 +421,7 @@ func InitResources() error {
 		return fmt.Errorf("initialize video request records: %w", err)
 	}
 	service.StartVideoRequestRecordCleanup()
+	service.InitImageObjectStorage()
 
 	return nil
 }

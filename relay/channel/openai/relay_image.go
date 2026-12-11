@@ -41,6 +41,7 @@ func OpenaiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 	}
 
 	info.UpdateImageCount(openaiImageResponseCount(responseBody))
+	responseBody = service.RewriteOpenAIImageResponseWithURLs(c, responseBody)
 
 	// 写入新的 response body
 	if err := service.IOCopyBytesGracefully(c, resp, responseBody); err != nil {

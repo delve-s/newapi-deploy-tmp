@@ -1459,6 +1459,23 @@ export function DetailsDialog(props: DetailsDialogProps) {
             </div>
           </div>
         )}
+        {props.isAdmin && other?.image_urls?.length ? (
+          <DetailSection label={t('Generated image links')}>
+            <div className='min-w-0 space-y-1.5'>
+              {other.image_urls.map((url) => (
+                <a
+                  key={url}
+                  href={url}
+                  target='_blank'
+                  rel='noreferrer'
+                  className='text-xs break-all underline'
+                >
+                  {url}
+                </a>
+              ))}
+            </div>
+          </DetailSection>
+        ) : null}
         {props.isRoot &&
         props.log.request_id &&
         [2, 5, 6].includes(props.log.type) ? (
