@@ -117,6 +117,20 @@ const CHANNEL_FIELD_LABELS: Record<string, string> = {
   key: 'Key',
 }
 
+function isImageRequestPath(path?: string): boolean {
+  if (!path) return false
+  const value = path.toLowerCase()
+  if (value === '/v1/images/generations' || value === '/v1/images/edits') {
+    return true
+  }
+  if (
+    value.includes(':generatecontent') ||
+    value.includes(':streamgeneratecontent')
+  ) {
+    return value.includes('image') || value.includes('banana')
+  }
+  return false
+}
 function timingTextColorClass(
   variant: 'success' | 'warning' | 'danger'
 ): string {
@@ -1451,6 +1465,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
           <VideoRequestRecord
             requestId={props.log.request_id}
             active={props.open}
+            kind={isImageRequestPath(other?.request_path) ? 'image' : 'video'}
           />
         ) : null}
       </div>

@@ -29,6 +29,7 @@ var videoRequestRecords struct {
 type videoRequestCapture struct {
 	record requestrecord.Record
 	video  bool
+	image  bool
 }
 
 // InitVideoRequestRecords validates startup configuration. No snapshots are written into the primary or log database.
@@ -120,6 +121,7 @@ func VideoRequestRecordMiddleware() gin.HandlerFunc {
 		capture := &videoRequestCapture{record: requestrecord.Record{RequestID: c.GetString(common.RequestIdKey), CreatedAt: time.Now().Unix()}}
 		path := strings.ToLower(c.Request.URL.Path)
 		capture.video = path == "/v1/videos" || path == "/v1/video/generations" || strings.HasPrefix(path, "/v1/videos/")
+		capture.image = imageRecordPath(path)
 		if value, ok := c.Get(jsplugin.ContextKeyPinnedRoute); ok {
 			if pinned, ok := value.(jsplugin.PinnedRoute); ok {
 				if pinned.Route.Type == jsplugin.RouteTypeQuery {
@@ -150,15 +152,24 @@ func VideoRequestRecordMiddleware() gin.HandlerFunc {
 		c.Set(videoRequestRecordContextKey, capture)
 		defer func() {
 			capture.video = capture.video || videoRecordAction(c.GetString("task_action"))
-			if !capture.video || capture.record.RequestID == "" {
+			if (!capture.video && !capture.image) || capture.record.RequestID == "" {
 				return
 			}
-			capture.record.Outcome = "submitted"
-			if c.Writer.Status() >= 400 {
-				capture.record.Outcome = "rejected"
-			}
-			if capture.record.TaskID == "" && capture.record.Outcome == "submitted" {
-				capture.record.Outcome = "no_task_persisted"
+			if capture.image {
+				// Synchronous image requests never persist a task; a 2xx reply
+				// itself is the terminal outcome.
+				capture.record.Outcome = "completed"
+				if c.Writer.Status() >= 400 {
+					capture.record.Outcome = "rejected"
+				}
+			} else {
+				capture.record.Outcome = "submitted"
+				if c.Writer.Status() >= 400 {
+					capture.record.Outcome = "rejected"
+				}
+				if capture.record.TaskID == "" && capture.record.Outcome == "submitted" {
+					capture.record.Outcome = "no_task_persisted"
+				}
 			}
 			if err := videoRequestRecords.writer.Submit(&capture.record); err != nil {
 				// Recording failures must not retry, refund or fail a generated video.
@@ -211,6 +222,19 @@ func CaptureVideoRequestAttempt(c *gin.Context, action string, channelID int, re
 	}
 }
 
+// imageRecordPath reports whether an inbound POST path belongs to synchronous
+// image generation. OpenAI image endpoints are unambiguous; native Gemini
+// image models are distinguished by the model segment of their generateContent
+// path, matching the image and banana model families currently deployed.
+func imageRecordPath(path string) bool {
+	if path == "/v1/images/generations" || path == "/v1/images/edits" {
+		return true
+	}
+	if !strings.Contains(path, ":generatecontent") && !strings.Contains(path, ":streamgeneratecontent") {
+		return false
+	}
+	return strings.Contains(path, "image") || strings.Contains(path, "banana")
+}
 func videoRecordAction(action string) bool {
 	switch constant.NormalizeTaskAction(action) {
 	case constant.TaskActionTextToVideo, constant.TaskActionImageToVideo, constant.TaskActionFirstTailToVideo, constant.TaskActionReferenceToVideo, constant.TaskActionRemix:

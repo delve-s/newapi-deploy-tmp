@@ -73,7 +73,9 @@ export function VideoRequestRecord(props: {
   requestId?: string
   taskId?: string
   active: boolean
+  kind?: 'video' | 'image'
 }) {
+  const image = props.kind === 'image'
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const query = useQuery({
@@ -99,7 +101,9 @@ export function VideoRequestRecord(props: {
       className='min-w-0 space-y-2'
     >
       <CollapsibleTrigger render={<Button variant='outline' size='sm' />}>
-        {t('View video request bodies')}
+        {image
+          ? t('View image request bodies')
+          : t('View video request bodies')}
       </CollapsibleTrigger>
       <CollapsibleContent className='min-w-0 space-y-3'>
         <p className='text-muted-foreground text-xs'>
@@ -122,9 +126,13 @@ export function VideoRequestRecord(props: {
         ) : null}
         {query.data && !query.data.available ? (
           <p className='text-muted-foreground text-xs'>
-            {t(
-              'No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.'
-            )}
+            {image
+              ? t(
+                  'No image request record is available. It may predate recording, have expired, or have been removed by the storage limit.'
+                )
+              : t(
+                  'No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.'
+                )}
           </p>
         ) : null}
         {record ? (
@@ -150,7 +158,7 @@ export function VideoRequestRecord(props: {
                 snapshot={attempt.body}
               />
             ))}
-            {!record.attempts?.length ? (
+            {!image && !record.attempts?.length ? (
               <p className='text-muted-foreground text-xs'>
                 {t('No outbound video request was recorded.')}
               </p>

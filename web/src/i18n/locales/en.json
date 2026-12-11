@@ -7857,6 +7857,8 @@
     "Supports Markdown. Leave blank to use the system notice.": "Supports Markdown. Leave blank to use the system notice.",
     "Top notice banner": "Top notice banner",
     "View video request bodies": "View video request bodies",
+    "View image request bodies": "View image request bodies",
+    "No image request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "No image request record is available. It may predate recording, have expired, or have been removed by the storage limit.",
     "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.",
     "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.",
     "Recorded at": "Recorded at",

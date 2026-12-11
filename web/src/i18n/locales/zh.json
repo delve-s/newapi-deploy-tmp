@@ -7857,6 +7857,8 @@
     "Supports Markdown. Leave blank to use the system notice.": "支持 Markdown。留空时使用系统公告正文。",
     "Top notice banner": "顶部通知条",
     "View video request bodies": "查看视频请求体",
+    "View image request bodies": "查看图片请求体",
+    "No image request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "没有可用的图片请求记录：可能生成于功能启用前、已过期，或已因存储限额清理。",
     "Root only. Credentials and URL query parameters are redacted; file bytes are not retained.": "仅超级管理员可见。凭据及链接查询参数已脱敏，不保存文件二进制。",
     "No video request record is available. It may predate recording, have expired, or have been removed by the storage limit.": "没有可用的视频请求记录：可能生成于功能启用前、已过期，或已因存储限额清理。",
     "Recorded at": "记录时间",
