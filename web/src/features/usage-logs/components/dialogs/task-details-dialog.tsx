@@ -196,7 +196,8 @@ function TaskPublicErrorSection(props: { log: TaskLog }) {
     admin?.public_error_mode || 'default'
   )
   const [message, setMessage] = useState(admin?.public_error_message || '')
-  const [reason, setReason] = useState('')
+  const defaultReason = t('User parameter issue')
+  const [reason, setReason] = useState(defaultReason)
   const [pending, setPending] = useState(false)
   const modes: Array<{ value: 'default' | 'upstream' | 'custom'; label: string }> = [
     { value: 'default', label: t('Neutral default') },
@@ -214,7 +215,7 @@ function TaskPublicErrorSection(props: { log: TaskLog }) {
         reason.trim()
       )
       toast.success(t('Saved the user-visible failure message'))
-      setReason('')
+      setReason(defaultReason)
       await queryClient.invalidateQueries({ queryKey: ['logs'] })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
